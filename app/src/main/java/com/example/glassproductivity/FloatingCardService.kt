@@ -848,7 +848,7 @@ class FloatingCardService : Service() {
             setPadding(0, dpToPx(6), 0, 0)
         }
         rowTwo.addView(buildChip(if (isArabic) "3 ساعات" else "3 hours") { deferByMinutes(180) })
-        rowTwo.addView(buildChip(if (isArabic) "بكرة ٩ص" else "Tomorrow 9 AM") { deferToTomorrowMorning() })
+        rowTwo.addView(buildChip(if (isArabic) "بكرة" else "Tomorrow") { deferToTomorrowMorning() })
         rowTwo.addView(buildChip("✕") { hideDeferOptions() })
 
         wrapper.addView(rowOne)
@@ -882,10 +882,12 @@ class FloatingCardService : Service() {
     }
 
     private fun deferToTomorrowMorning() {
+        // بكرة في نفس ميعاد المهمة أو العادة نفسها (وليس ٩ صباحًا ثابتًا)، و٩ صباحًا فقط لو العنصر غير معروف
+        val item = ReminderRepository.getItemById(this, currentItemId)
         val tomorrow = Calendar.getInstance().apply {
             add(Calendar.DAY_OF_YEAR, 1)
-            set(Calendar.HOUR_OF_DAY, 9)
-            set(Calendar.MINUTE, 0)
+            set(Calendar.HOUR_OF_DAY, item?.hour ?: 9)
+            set(Calendar.MINUTE, item?.minute ?: 0)
             set(Calendar.SECOND, 0)
             set(Calendar.MILLISECOND, 0)
         }
