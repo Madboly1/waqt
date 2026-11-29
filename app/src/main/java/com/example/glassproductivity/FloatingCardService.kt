@@ -37,6 +37,7 @@ import android.widget.TextView
 import android.widget.Toast
 import androidx.core.app.NotificationCompat
 import java.text.SimpleDateFormat
+import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 import java.util.UUID
@@ -118,6 +119,10 @@ class FloatingCardService : Service() {
     private var activeSessionId: String = UUID.randomUUID().toString()
     private var isPomodoroRunning: Boolean = false
     private var isPomodoroActiveMode: Boolean = false
+
+    // صف خيارات التأجيل داخل البطاقة العائمة
+    private var deferOptionsRow: LinearLayout? = null
+    private var isDeferOptionsVisible: Boolean = false
 
     private var blurListener: Consumer<Boolean>? = null
 
@@ -227,6 +232,9 @@ class FloatingCardService : Service() {
         btnStopPomodoro = rootView.findViewById(R.id.btnStopPomodoro)
         tvBubbleIcon = rootView.findViewById(R.id.tvBubbleIcon)
         tvBubbleText = rootView.findViewById(R.id.tvBubbleText)
+
+        // صف التأجيل داخل البطاقة العائمة
+        attachDeferOptionsRow(cardExpandedContainer)
 
         // إضافة واجهة تدوين الملاحظة العائمة السريعة
         attachFloatingNoteViews(cardExpandedContainer)
@@ -477,6 +485,7 @@ class FloatingCardService : Service() {
             tvSubtitle.text = if (isArabic) "دون فكرتك وأنت في أي تطبيق آخر" else "Take notes over any app"
             habitStreakContainer.visibility = View.GONE
             actionButtonsRow.visibility = View.GONE
+            hideDeferOptions()
             pomodoroActiveContainer.visibility = View.GONE
             floatingNoteContainer?.visibility = View.VISIBLE
             tvBubbleIcon.text = "📝"
@@ -518,7 +527,8 @@ class FloatingCardService : Service() {
         }
 
         val mins = (pomodoroDurationMs / 60000L).toInt()
-        btnSnooze.text = if (isArabic) "💤 غفوة 10 د" else "💤 10m"
+        btnSnooze.text = if (isArabic) "💤 تأجيل" else "💤 Defer"
+        hideDeferOptions()
         btnStartPomodoro.text = if (isArabic) "🍅 تركيز $mins د" else "🍅 Focus ${mins}m"
 
         if (!isPomodoroActiveMode) {
@@ -540,7 +550,7 @@ class FloatingCardService : Service() {
         }
 
         btnSnooze.setOnClickListener {
-            snoozeForTenMinutes()
+            toggleDeferOptions()
         }
 
         btnPauseResumePomodoro.setOnClickListener {
@@ -603,6 +613,9 @@ class FloatingCardService : Service() {
                     if (!isDragging) {
                         if (isMinimized) {
                             expandFromBubbleIfNeeded()
+                        } else if (!isFloatingNoteMode) {
+                            // الضغط على البطاقة يفتح الشيء الشغال حاليًا داخل التطبيق
+                            openRunningTarget()
                         }
                     } else {
                         if (isMinimized) {
@@ -673,6 +686,7 @@ class FloatingCardService : Service() {
         remainingPomodoroMs = pomodoroDurationMs
         activeSessionId = UUID.randomUUID().toString()
 
+        hideDeferOptions()
         actionButtonsRow.visibility = View.GONE
         pomodoroActiveContainer.visibility = View.VISIBLE
         tvBubbleIcon.text = "🍅"
@@ -794,6 +808,174 @@ class FloatingCardService : Service() {
         val minutes = totalSeconds / 60L
         val seconds = totalSeconds % 60L
         return String.format(Locale.US, "%02d:%02d", minutes, seconds)
+    }
+
+    private fun attachDeferOptionsRow(parent: LinearLayout) {
+        val wrapper = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            visibility = View.GONE
+            setPadding(0, dpToPx(10), 0, 0)
+        }
+
+        fun buildChip(label: String, onClick: () -> Unit): TextView = TextView(this).apply {
+            text = label
+            textSize = 12f
+            gravity = Gravity.CENTER
+            setTypeface(typeface, Typeface.BOLD)
+            setTextColor(Color.parseColor("#FFF7EC"))
+            background = GradientDrawable().apply {
+                setColor(Color.parseColor("#5A4535"))
+                cornerRadius = dpToPx(14).toFloat()
+                setStroke(dpToPx(1), Color.parseColor("#66D5A36C"))
+            }
+            setPadding(dpToPx(4), dpToPx(9), dpToPx(4), dpToPx(9))
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                marginEnd = dpToPx(6)
+            }
+            setOnClickListener {
+                triggerGentleHaptic()
+                onClick()
+            }
+        }
+
+        val rowOne = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        rowOne.addView(buildChip(if (isArabic) "10 دقائق" else "10 min") { deferByMinutes(10) })
+        rowOne.addView(buildChip(if (isArabic) "30 دقيقة" else "30 min") { deferByMinutes(30) })
+        rowOne.addView(buildChip(if (isArabic) "ساعة" else "1 hour") { deferByMinutes(60) })
+
+        val rowTwo = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(0, dpToPx(6), 0, 0)
+        }
+        rowTwo.addView(buildChip(if (isArabic) "3 ساعات" else "3 hours") { deferByMinutes(180) })
+        rowTwo.addView(buildChip(if (isArabic) "بكرة ٩ص" else "Tomorrow 9 AM") { deferToTomorrowMorning() })
+        rowTwo.addView(buildChip("✕") { hideDeferOptions() })
+
+        wrapper.addView(rowOne)
+        wrapper.addView(rowTwo)
+        parent.addView(wrapper)
+        deferOptionsRow = wrapper
+    }
+
+    private fun toggleDeferOptions() {
+        if (isDeferOptionsVisible) hideDeferOptions() else showDeferOptions()
+    }
+
+    private fun showDeferOptions() {
+        val row = deferOptionsRow ?: return
+        isDeferOptionsVisible = true
+        row.visibility = View.VISIBLE
+        actionButtonsRow.visibility = View.GONE
+    }
+
+    private fun hideDeferOptions() {
+        val row = deferOptionsRow ?: return
+        isDeferOptionsVisible = false
+        row.visibility = View.GONE
+        if (!isPomodoroActiveMode && !isFloatingNoteMode) {
+            actionButtonsRow.visibility = View.VISIBLE
+        }
+    }
+
+    private fun deferByMinutes(minutes: Int) {
+        applyFloatingDeferral(System.currentTimeMillis() + minutes * 60_000L)
+    }
+
+    private fun deferToTomorrowMorning() {
+        val tomorrow = Calendar.getInstance().apply {
+            add(Calendar.DAY_OF_YEAR, 1)
+            set(Calendar.HOUR_OF_DAY, 9)
+            set(Calendar.MINUTE, 0)
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
+        }
+        applyFloatingDeferral(tomorrow.timeInMillis)
+    }
+
+    private fun applyFloatingDeferral(untilMillis: Long) {
+        if (untilMillis <= System.currentTimeMillis()) return
+        countDownTimer?.cancel()
+
+        val item = ReminderRepository.getItemById(this, currentItemId)
+        if (item == null) {
+            AlarmScheduler.scheduleSnooze(
+                this,
+                ReminderItem(
+                    id = currentItemId.ifBlank { UUID.randomUUID().toString() },
+                    title = currentTitle,
+                    isHabit = isHabit,
+                    hour = 9,
+                    minute = 0,
+                    streakCount = streakCount,
+                    streakGoal = streakGoal
+                ),
+                snoozeMinutes = ((untilMillis - System.currentTimeMillis()) / 60_000L).toInt().coerceAtLeast(1)
+            )
+        } else {
+            // العادات تُجدول من جديد فقط، أما المهام فتُعلَّم كمؤجلة لتظهر في فلتر «مؤجلة» بنفس موعد التأجيل.
+            val deferred = if (item.isHabit) item else item.copy(deferredUntilMillis = untilMillis)
+            ReminderRepository.addOrUpdateItem(this, deferred)
+            AlarmScheduler.cancelAlarm(this, item.id)
+            AlarmScheduler.scheduleExactDelayMillis(this, deferred, untilMillis - System.currentTimeMillis())
+        }
+
+        val whenText = SimpleDateFormat("dd/MM  hh:mm a", Locale.getDefault()).format(Date(untilMillis))
+        Toast.makeText(
+            this,
+            if (isArabic) "💤 تم تأجيل «$currentTitle» حتى $whenText" else "💤 \"$currentTitle\" deferred until $whenText",
+            Toast.LENGTH_LONG
+        ).show()
+        sendBroadcast(Intent(ACTION_DATA_UPDATED).setPackage(packageName))
+        stopSelf()
+    }
+
+    private fun openRunningTarget() {
+        val state = ReminderRepository.getActiveFocusState(this)
+        val isRunning = state.optBoolean("isRunning", false)
+        val startMs = state.optLong("startMs", 0L)
+        val totalMs = state.optLong("totalMs", 0L)
+        val remainingPauseMs = state.optLong("remainingPauseMs", 0L)
+        // جلسة جارية، أو جلسة متوقفة مؤقتًا وما زال لها وقت متبقٍ
+        val hasFocusSession = (isRunning && startMs > 0L) ||
+            (!isRunning && totalMs > 0L && remainingPauseMs > 0L && remainingPauseMs < totalMs)
+
+        val openIntent = Intent(this, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or
+                Intent.FLAG_ACTIVITY_CLEAR_TOP or
+                Intent.FLAG_ACTIVITY_SINGLE_TOP
+            when {
+                hasFocusSession -> putExtra(MainActivity.EXTRA_OPEN_MODE, MainActivity.OPEN_MODE_FOCUS)
+                isHabit -> {
+                    putExtra(MainActivity.EXTRA_OPEN_MODE, MainActivity.OPEN_MODE_HABIT)
+                    putExtra(MainActivity.EXTRA_OPEN_ITEM_ID, currentItemId)
+                }
+                else -> {
+                    putExtra(MainActivity.EXTRA_OPEN_MODE, MainActivity.OPEN_MODE_TASK)
+                    putExtra(MainActivity.EXTRA_OPEN_ITEM_ID, currentItemId)
+                }
+            }
+        }
+
+        try {
+            startActivity(openIntent)
+        } catch (_: Exception) {
+            Toast.makeText(this, if (isArabic) "تعذّر فتح وَقْت" else "Couldn't open WAQT", Toast.LENGTH_SHORT).show()
+            return
+        }
+
+        // جلسة التركيز التي تعمل داخل البطاقة نسلّمها للتطبيق حتى لا يعمل مؤقتان لنفس الجلسة.
+        // الحالة محفوظة في التخزين، والتطبيق يكملها من نفس نقطة البداية.
+        if (isPomodoroActiveMode) {
+            countDownTimer?.cancel()
+            isPomodoroRunning = false
+            isPomodoroActiveMode = false
+            actionButtonsRow.visibility = View.VISIBLE
+            pomodoroActiveContainer.visibility = View.GONE
+            bindCardData()
+        }
+
+        // نُصغّر البطاقة لفقاعة حتى لا تغطي التطبيق بعد فتحه
+        minimizeToBubble()
     }
 
     private fun snoozeForTenMinutes() {
