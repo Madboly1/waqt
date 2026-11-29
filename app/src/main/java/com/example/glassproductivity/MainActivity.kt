@@ -101,6 +101,15 @@ import kotlin.math.sqrt
 
 class MainActivity : AppCompatActivity() {
 
+    companion object {
+        // يحدد ما يفتحه التطبيق عند استدعائه من النافذة العائمة
+        const val EXTRA_OPEN_MODE = "extra_open_mode"
+        const val EXTRA_OPEN_ITEM_ID = "extra_open_item_id"
+        const val OPEN_MODE_FOCUS = "focus"
+        const val OPEN_MODE_TASK = "task"
+        const val OPEN_MODE_HABIT = "habit"
+    }
+
     private fun touchTrace(event: MotionEvent, source: String, result: String = "") {
         Log.d("WAQT_TOUCH_TRACE", source + " action=" + event.actionMasked + " x=" + event.x + " y=" + event.y + " rawX=" + event.rawX + " rawY=" + event.rawY + " tab=" + currentTab + " " + result)
     }
@@ -255,6 +264,10 @@ class MainActivity : AppCompatActivity() {
     private var isArabic: Boolean = true
     private var isDarkMode: Boolean = true
     private var currentTab: Int = 0 // 0: المهام, 1: العادات, 2: التركيز, 3: مدونتي
+
+    // عنصر مطلوب فتحه بعد بناء الشاشة (يأتي من النافذة العائمة)
+    private var pendingTaskOpenId: String? = null
+    private var pendingHabitOpenId: String? = null
     private var activeTabTransitionView: LiquidTabTransitionView? = null
 
     // WAQT Warm Liquid Glass palette: warm stone, cream, sand and muted bronze.
@@ -595,6 +608,53 @@ class MainActivity : AppCompatActivity() {
         buildMainLayoutStructure()
         syncActiveFocusTimerFromStorage()
         renderCurrentTab()
+        applyOpenRequestFromIntent(intent, animate = false)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        applyOpenRequestFromIntent(intent, animate = true)
+    }
+
+    private fun applyOpenRequestFromIntent(intent: Intent?, animate: Boolean) {
+        val mode = intent?.getStringExtra(EXTRA_OPEN_MODE) ?: return
+        val itemId = intent.getStringExtra(EXTRA_OPEN_ITEM_ID)
+        intent.removeExtra(EXTRA_OPEN_MODE)
+        intent.removeExtra(EXTRA_OPEN_ITEM_ID)
+        when (mode) {
+            OPEN_MODE_FOCUS -> {
+                syncActiveFocusTimerFromStorage()
+                goToTab(2, animate)
+            }
+            OPEN_MODE_TASK -> {
+                taskFilter = "all"
+                taskSearchQuery = ""
+                taskPriorityFilter = "all"
+                pendingTaskOpenId = itemId?.takeIf { it.isNotBlank() }
+                currentTaskCarouselIndex = 0
+                goToTab(0, animate)
+            }
+            OPEN_MODE_HABIT -> {
+                habitSelectedCategory = "all"
+                pendingHabitOpenId = itemId?.takeIf { it.isNotBlank() }
+                currentHabitCarouselIndex = 0
+                goToTab(1, animate)
+            }
+        }
+    }
+
+    private fun goToTab(targetTab: Int, animate: Boolean) {
+        if (currentTab == targetTab) {
+            renderCurrentTab()
+            return
+        }
+        if (animate) {
+            switchToTab(targetTab)
+        } else {
+            currentTab = targetTab
+            renderCurrentTab()
+        }
     }
 
     private fun applySystemBarTheme() {
@@ -4164,6 +4224,12 @@ class MainActivity : AppCompatActivity() {
             )
         )
 
+        pendingTaskOpenId?.let { wantedId ->
+            val wantedIndex = filteredList.indexOfFirst { it.id == wantedId }
+            if (wantedIndex >= 0) currentTaskCarouselIndex = wantedIndex
+            pendingTaskOpenId = null
+        }
+
         if (filteredList.isEmpty()) {
             content.addView(buildEmptyCardPlaceholder(
                 if (isArabic) "مساحتك جاهزة لأول إنجاز" else "Ready for your first win",
@@ -5048,6 +5114,12 @@ class MainActivity : AppCompatActivity() {
 
         val habits = ReminderRepository.getAllItems(this).filter { it.isHabit }.filter {
             habitSelectedCategory == "all" || it.category == habitSelectedCategory
+        }
+
+        pendingHabitOpenId?.let { wantedId ->
+            val wantedIndex = habits.indexOfFirst { it.id == wantedId }
+            if (wantedIndex >= 0) currentHabitCarouselIndex = wantedIndex
+            pendingHabitOpenId = null
         }
 
         if (habits.isEmpty()) {
