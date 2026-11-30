@@ -11,6 +11,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.util.Calendar
+import java.util.UUID
 
 data class ReminderItem(
     val id: String,
@@ -283,6 +284,8 @@ object ReminderRepository {
         if (updated.isHabit && !updated.isPaused && updated.hasReminder) {
             AlarmScheduler.scheduleNextOccurrence(context, updated, forceTomorrow = true)
         }
+        // إتمام العنصر المرتبط بجلسة تركيز شغالة يوقف الجلسة ويسجل دقائقها الفعلية
+        stopActiveFocusSessionForCompletedItem(context, itemId)
         return updated
     }
 
@@ -297,7 +300,50 @@ object ReminderRepository {
             lastCompletedEpochDay = if (isDone) todayEpoch else item.lastCompletedEpochDay
         )
         addOrUpdateItem(context, updated)
+        if (isDone) {
+            stopActiveFocusSessionForCompletedItem(context, itemId)
+        }
         return updated
+    }
+
+    /**
+     * لو العنصر المُتمَّم هو المرتبط بجلسة التركيز النشطة، أوقف الجلسة وسجّل
+     * الدقائق الفعلية المنقضية. يغطي جلسة جارية أو متوقفة مؤقتًا، ويتجاهل
+     * جلسات الاستراحة والجلسات المرتبطة بعنصر آخر.
+     * @return true لو وُجدت جلسة مرتبطة وأُوقفت فعلاً
+     */
+    fun stopActiveFocusSessionForCompletedItem(context: Context, itemId: String): Boolean {
+        if (itemId.isBlank()) return false
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val linkedId = prefs.getString(KEY_ACTIVE_FOCUS_TASK_ID, "") ?: ""
+        if (linkedId.isBlank() || linkedId != itemId) return false
+        if (prefs.getBoolean(KEY_ACTIVE_FOCUS_IS_BREAK, false)) return false
+
+        val isRunning = prefs.getBoolean(KEY_ACTIVE_FOCUS_RUNNING, false)
+        val startMs = SavedNumericPreferences.long(prefs, KEY_ACTIVE_FOCUS_START_MS, 0L)
+        val totalMs = SavedNumericPreferences.long(prefs, KEY_ACTIVE_FOCUS_TOTAL_MS, 0L)
+        val remainingPauseMs = SavedNumericPreferences.long(prefs, KEY_ACTIVE_FOCUS_REMAINING_PAUSE_MS, 0L)
+        val hasSession = (isRunning && startMs > 0L) ||
+            (!isRunning && totalMs > 0L && remainingPauseMs > 0L && remainingPauseMs < totalMs)
+        if (!hasSession) return false
+
+        val elapsedMs = if (isRunning) {
+            (System.currentTimeMillis() - startMs).coerceIn(0L, totalMs)
+        } else {
+            (totalMs - remainingPauseMs).coerceAtLeast(0L)
+        }
+        AlarmScheduler.cancelPomodoroEnd(context)
+        clearActiveFocusState(context)
+        val minutes = (elapsedMs / 60000L).toInt()
+        if (minutes >= 1) {
+            recordCompletedFocusSession(
+                context,
+                sessionId = UUID.randomUUID().toString(),
+                taskId = itemId,
+                actualMinutes = minutes
+            )
+        }
+        return true
     }
 
     fun incrementHabitStep(context: Context, itemId: String): ReminderItem? {
