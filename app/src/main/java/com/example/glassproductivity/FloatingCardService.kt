@@ -58,6 +58,7 @@ class FloatingCardService : Service() {
         const val EXTRA_IS_ARABIC = "extra_is_arabic"
         const val EXTRA_CUSTOM_MINUTES = "extra_custom_minutes"
         const val EXTRA_AUTO_START_FOCUS = "extra_auto_start_focus"
+        const val EXTRA_MIRROR_APP_SESSION = "extra_mirror_app_session"
         const val EXTRA_SESSION_ID = "extra_session_id"
         const val EXTRA_IS_FLOATING_NOTE = "extra_is_floating_note"
 
@@ -92,6 +93,8 @@ class FloatingCardService : Service() {
     private lateinit var progressPomodoro: ProgressBar
     private lateinit var btnPauseResumePomodoro: TextView
     private lateinit var btnStopPomodoro: TextView
+    private lateinit var btnDone: TextView
+    private lateinit var btnDoneLinked: TextView
     private lateinit var tvBubbleIcon: TextView
     private lateinit var tvBubbleText: TextView
 
@@ -124,6 +127,18 @@ class FloatingCardService : Service() {
     private var deferOptionsRow: LinearLayout? = null
     private var isDeferOptionsVisible: Boolean = false
 
+    // وضع عرض جلسة تركيز التطبيق: البطاقة تعرض الجلسة الجارية وتتحكم فيها بدون مؤقت مستقل
+    private var isMirrorAppSessionMode: Boolean = false
+    private var mirrorTicker: CountDownTimer? = null
+
+    // أدوات قائمة «تدويناتي» داخل الملاحظة العائمة
+    private var floatingNoteSaveButton: Button? = null
+    private var floatingNoteActionsRow: LinearLayout? = null
+    private var notesListContainer: LinearLayout? = null
+    private var notesListRows: LinearLayout? = null
+    private var isNotesListVisible: Boolean = false
+    private var currentFloatingNoteId: String? = null
+
     private var blurListener: Consumer<Boolean>? = null
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -142,6 +157,7 @@ class FloatingCardService : Service() {
         }
 
         var autoStartFocus = false
+        var mirrorAppSession = false
         if (intent != null) {
             currentItemId = intent.getStringExtra(EXTRA_ITEM_ID) ?: ""
             currentTitle = intent.getStringExtra(EXTRA_TITLE) ?: "Focus Session"
@@ -150,6 +166,7 @@ class FloatingCardService : Service() {
             streakGoal = intent.getIntExtra(EXTRA_STREAK_GOAL, 7).coerceAtLeast(1)
             isArabic = intent.getBooleanExtra(EXTRA_IS_ARABIC, true)
             autoStartFocus = intent.getBooleanExtra(EXTRA_AUTO_START_FOCUS, false)
+            mirrorAppSession = intent.getBooleanExtra(EXTRA_MIRROR_APP_SESSION, false)
             activeSessionId = intent.getStringExtra(EXTRA_SESSION_ID) ?: UUID.randomUUID().toString()
             isFloatingNoteMode = intent.getBooleanExtra(EXTRA_IS_FLOATING_NOTE, false) || (intent.action == ACTION_OPEN_FLOATING_NOTE)
 
@@ -165,7 +182,9 @@ class FloatingCardService : Service() {
             expandFromBubbleIfNeeded()
         }
 
-        if (autoStartFocus && !isPomodoroRunning) {
+        if (mirrorAppSession && !isFloatingNoteMode) {
+            enterMirrorAppSessionMode()
+        } else if (autoStartFocus && !isPomodoroRunning) {
             startEmbeddedPomodoro()
         }
 
@@ -230,6 +249,8 @@ class FloatingCardService : Service() {
         progressPomodoro = rootView.findViewById(R.id.progressPomodoro)
         btnPauseResumePomodoro = rootView.findViewById(R.id.btnPauseResumePomodoro)
         btnStopPomodoro = rootView.findViewById(R.id.btnStopPomodoro)
+        btnDone = rootView.findViewById(R.id.btnDone)
+        btnDoneLinked = rootView.findViewById(R.id.btnDoneLinked)
         tvBubbleIcon = rootView.findViewById(R.id.tvBubbleIcon)
         tvBubbleText = rootView.findViewById(R.id.tvBubbleText)
 
@@ -379,7 +400,198 @@ class FloatingCardService : Service() {
             }
         }
         floatingNoteContainer?.addView(btnSaveNote)
+        floatingNoteSaveButton = btnSaveNote
+
+        fun buildNoteActionChip(label: String, onClick: () -> Unit): TextView = TextView(this).apply {
+            text = label
+            textSize = 12f
+            gravity = Gravity.CENTER
+            setTypeface(typeface, Typeface.BOLD)
+            setTextColor(Color.parseColor("#FFF7EC"))
+            background = GradientDrawable().apply {
+                setColor(Color.parseColor("#5A4535"))
+                cornerRadius = dpToPx(14).toFloat()
+                setStroke(dpToPx(1), Color.parseColor("#66D5A36C"))
+            }
+            setPadding(dpToPx(4), dpToPx(9), dpToPx(4), dpToPx(9))
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+            setOnClickListener {
+                triggerGentleHaptic()
+                onClick()
+            }
+        }
+
+        val noteActionsRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                topMargin = dpToPx(8)
+            }
+        }
+        noteActionsRow.addView(buildNoteActionChip(if (isArabic) "📒 تدويناتي" else "📒 My notes") { showSavedNotesList() })
+        (noteActionsRow.getChildAt(0).layoutParams as LinearLayout.LayoutParams).marginEnd = dpToPx(6)
+        noteActionsRow.addView(buildNoteActionChip(if (isArabic) "📖 فتح في التطبيق" else "📖 Open in app") { openCurrentNoteInApp() })
+        floatingNoteContainer?.addView(noteActionsRow)
+        floatingNoteActionsRow = noteActionsRow
+
+        attachSavedNotesListViews(floatingNoteContainer!!)
         parent.addView(floatingNoteContainer)
+    }
+
+    // قائمة «تدويناتي»: تعرض التدوينات المحفوظة في التطبيق وتفتح أي واحدة فيه للتعديل
+    private fun attachSavedNotesListViews(parent: LinearLayout) {
+        val container = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            visibility = View.GONE
+            setPadding(0, dpToPx(10), 0, 0)
+        }
+
+        val header = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        header.addView(TextView(this).apply {
+            text = if (isArabic) "📒 تدويناتي" else "📒 My notes"
+            textSize = 14f
+            setTypeface(typeface, Typeface.BOLD)
+            setTextColor(Color.parseColor("#D9A66F"))
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        })
+        header.addView(TextView(this).apply {
+            text = "✕"
+            textSize = 15f
+            setTypeface(typeface, Typeface.BOLD)
+            setTextColor(Color.parseColor("#FFF7EC"))
+            gravity = Gravity.CENTER
+            setPadding(dpToPx(10), dpToPx(4), dpToPx(4), dpToPx(4))
+            setOnClickListener { hideSavedNotesList() }
+        })
+        container.addView(header)
+
+        val rows = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val scroll = android.widget.ScrollView(this).apply {
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dpToPx(220)).apply {
+                topMargin = dpToPx(8)
+            }
+            addView(rows)
+        }
+        container.addView(scroll)
+        parent.addView(container)
+        notesListContainer = container
+        notesListRows = rows
+    }
+
+    private fun showSavedNotesList() {
+        val container = notesListContainer ?: return
+        val rows = notesListRows ?: return
+        rows.removeAllViews()
+        val notes = ReminderRepository.getAllNotes(this)
+            .sortedWith(compareByDescending<NoteItem> { it.isPinned }.thenByDescending { it.timestampMillis })
+        if (notes.isEmpty()) {
+            rows.addView(TextView(this).apply {
+                text = if (isArabic) "لا توجد تدوينات محفوظة بعد" else "No saved notes yet"
+                textSize = 13f
+                setTextColor(Color.parseColor("#D0C1AF"))
+                gravity = Gravity.CENTER
+                setPadding(0, dpToPx(18), 0, dpToPx(18))
+            })
+        } else {
+            notes.forEach { note ->
+                val rowTitle = note.title.takeIf { it.isNotBlank() && it != "ملاحظة" }
+                    ?: note.content.lineSequence().firstOrNull { it.isNotBlank() }?.trim()
+                    ?: (if (isArabic) "ملاحظة بدون عنوان" else "Untitled note")
+                val date = SimpleDateFormat("dd/MM  hh:mm a", Locale.getDefault()).format(Date(note.timestampMillis))
+                rows.addView(TextView(this).apply {
+                    text = "${if (note.isPinned) "📌 " else ""}$rowTitle\n$date"
+                    textSize = 13f
+                    maxLines = 2
+                    ellipsize = android.text.TextUtils.TruncateAt.END
+                    setTypeface(typeface, Typeface.BOLD)
+                    setTextColor(Color.parseColor("#FFF7EC"))
+                    background = GradientDrawable().apply {
+                        setColor(Color.parseColor("#49392D"))
+                        cornerRadius = dpToPx(12).toFloat()
+                    }
+                    setPadding(dpToPx(12), dpToPx(9), dpToPx(12), dpToPx(9))
+                    layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                        bottomMargin = dpToPx(6)
+                    }
+                    setOnClickListener {
+                        triggerGentleHaptic()
+                        openNoteInApp(note.id)
+                    }
+                })
+            }
+        }
+        etFloatingNoteTitle?.visibility = View.GONE
+        etFloatingNoteContent?.visibility = View.GONE
+        floatingNoteSaveButton?.visibility = View.GONE
+        floatingNoteActionsRow?.visibility = View.GONE
+        container.visibility = View.VISIBLE
+        isNotesListVisible = true
+    }
+
+    private fun hideSavedNotesList() {
+        notesListContainer?.visibility = View.GONE
+        etFloatingNoteTitle?.visibility = View.VISIBLE
+        etFloatingNoteContent?.visibility = View.VISIBLE
+        floatingNoteSaveButton?.visibility = View.VISIBLE
+        floatingNoteActionsRow?.visibility = View.VISIBLE
+        isNotesListVisible = false
+    }
+
+    // فتح تدوينة محفوظة داخل التطبيق على صفحتها للتعديل
+    private fun openNoteInApp(noteId: String) {
+        val openIntent = Intent(this, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or
+                Intent.FLAG_ACTIVITY_CLEAR_TOP or
+                Intent.FLAG_ACTIVITY_SINGLE_TOP
+            putExtra(MainActivity.EXTRA_OPEN_MODE, MainActivity.OPEN_MODE_NOTE)
+            putExtra(MainActivity.EXTRA_OPEN_ITEM_ID, noteId)
+        }
+        try {
+            startActivity(openIntent)
+        } catch (_: Exception) {
+            Toast.makeText(this, if (isArabic) "تعذّر فتح وَقْت" else "Couldn't open WAQT", Toast.LENGTH_SHORT).show()
+            return
+        }
+        setFloatingNoteInputEnabled(false)
+        minimizeToBubble()
+    }
+
+    // فتح الملاحظة الحالية في التطبيق: تحفظ أولًا (إنشاء أو تحديث) ثم تفتحها
+    private fun openCurrentNoteInApp() {
+        val title = etFloatingNoteTitle?.text?.toString()?.trim() ?: ""
+        val content = etFloatingNoteContent?.text?.toString()?.trim() ?: ""
+        var noteId = currentFloatingNoteId
+        if (title.isNotBlank() || content.isNotBlank()) {
+            val existing = noteId?.let { id -> ReminderRepository.getAllNotes(this).firstOrNull { it.id == id } }
+            val note = (existing ?: NoteItem(
+                id = noteId ?: UUID.randomUUID().toString(),
+                title = "",
+                content = "",
+                category = "general",
+                colorHex = "#3B3028"
+            )).copy(
+                title = if (title.isNotBlank()) title else (if (isArabic) "ملاحظة سريعة" else "Quick Note"),
+                content = content,
+                isPinned = true,
+                timestampMillis = System.currentTimeMillis()
+            )
+            ReminderRepository.addOrUpdateNote(this, note)
+            noteId = note.id
+            currentFloatingNoteId = note.id
+            sendBroadcast(Intent(ACTION_DATA_UPDATED).setPackage(packageName))
+        }
+        val targetId = noteId
+        if (targetId == null) {
+            Toast.makeText(
+                this,
+                if (isArabic) "اكتب الملاحظة الأول أو اختار من «تدويناتي»" else "Write the note first or pick one from My notes",
+                Toast.LENGTH_SHORT
+            ).show()
+            return
+        }
+        openNoteInApp(targetId)
     }
 
     private fun setFloatingNoteInputEnabled(enabled: Boolean, target: EditText? = null) {
@@ -431,6 +643,7 @@ class FloatingCardService : Service() {
             timestampMillis = System.currentTimeMillis()
         )
         ReminderRepository.addOrUpdateNote(this, note)
+        currentFloatingNoteId = note.id
         setFloatingNoteInputEnabled(false)
         sendBroadcast(Intent(ACTION_DATA_UPDATED).setPackage(packageName))
         triggerGentleHaptic()
@@ -480,6 +693,7 @@ class FloatingCardService : Service() {
         tvBrandMark.text = if (isArabic) "وَقْت" else "WAQT"
 
         if (isFloatingNoteMode) {
+            hideSavedNotesList()
             tvBadge.text = if (isArabic) "📝 ملاحظة عائمة" else "📝 Floating Note"
             tvTitle.text = if (isArabic) "تدوين ملاحظة سريعة" else "Quick Note"
             tvSubtitle.text = if (isArabic) "دون فكرتك وأنت في أي تطبيق آخر" else "Take notes over any app"
@@ -554,7 +768,9 @@ class FloatingCardService : Service() {
         }
 
         btnPauseResumePomodoro.setOnClickListener {
-            if (isPomodoroRunning) {
+            if (isMirrorAppSessionMode) {
+                mirrorPauseOrResume()
+            } else if (isPomodoroRunning) {
                 pausePomodoroTimer()
             } else {
                 resumePomodoroTimer()
@@ -562,8 +778,47 @@ class FloatingCardService : Service() {
         }
 
         btnStopPomodoro.setOnClickListener {
-            stopAndRecordActualPomodoroTime()
+            if (isMirrorAppSessionMode) {
+                mirrorStopSession()
+            } else {
+                stopAndRecordActualPomodoroTime()
+            }
         }
+
+        btnDone.setOnClickListener {
+            completeItemFromCard()
+        }
+
+        btnDoneLinked.setOnClickListener {
+            completeItemFromCard()
+        }
+    }
+
+    // زرار «تم»: ينهي المهمة/العادة المرتبطة بالبطاقة، وجلسة التركيز المرتبطة بها
+    // تتوقف تلقائيًا من المستودع (مع تسجيل الدقائق الفعلية).
+    private fun completeItemFromCard() {
+        if (currentItemId.isBlank() || currentItemId == "pomodoro_session") {
+            Toast.makeText(this, if (isArabic) "مفيش مهمة مرتبطة بالبطاقة دي" else "No task linked to this card", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val item = ReminderRepository.getItemById(this, currentItemId)
+        if (item == null) {
+            Toast.makeText(this, if (isArabic) "المهمة مش موجودة" else "Task not found", Toast.LENGTH_SHORT).show()
+            return
+        }
+        countDownTimer?.cancel()
+        mirrorTicker?.cancel()
+        isMirrorAppSessionMode = false
+        isPomodoroActiveMode = false
+        ReminderRepository.markCompleted(this, item.id)
+        triggerGentleHaptic()
+        sendBroadcast(Intent(ACTION_DATA_UPDATED).setPackage(packageName))
+        Toast.makeText(
+            this,
+            if (isArabic) "✅ تم إتمام «${item.title}»" else "✅ Completed \"${item.title}\"",
+            Toast.LENGTH_SHORT
+        ).show()
+        stopSelf()
     }
 
     @SuppressLint("ClickableViewAccessibility")
@@ -803,6 +1058,190 @@ class FloatingCardService : Service() {
         sendBroadcast(Intent(ACTION_DATA_UPDATED).setPackage(packageName))
     }
 
+    // =====================================================================
+    // وضع عرض جلسة التطبيق (mirror): البطاقة تقرأ حالة الجلسة المشتركة كل ثانية
+    // وتعرضها، وأزرارها تكتب على نفس الحالة فيكمل التطبيق منها. لا تسجيل هنا
+    // إلا عند إيقاف الجلسة يدويًا بالدقائق الفعلية.
+    // =====================================================================
+
+    private fun enterMirrorAppSessionMode() {
+        val state = ReminderRepository.getActiveFocusState(this)
+        val running = state.optBoolean("isRunning", false)
+        val totalMs = state.optLong("totalMs", 0L)
+        val startMs = state.optLong("startMs", 0L)
+        val remainingPauseMs = state.optLong("remainingPauseMs", 0L)
+        val sessionAlive = (running && startMs > 0L) ||
+            (!running && totalMs > 0L && remainingPauseMs > 0L && remainingPauseMs < totalMs)
+        if (!sessionAlive) return
+
+        // مؤقت البطاقة الخاص (لو كان شغالًا) يتوقف: الجلسة الآن ملك التطبيق
+        countDownTimer?.cancel()
+        val stateTaskId = state.optString("taskId", "").takeIf { it.isNotBlank() }
+        if ((currentItemId.isBlank() || currentItemId == "pomodoro_session") && stateTaskId != null) {
+            currentItemId = stateTaskId
+            ReminderRepository.getItemById(this, stateTaskId)?.let { linked ->
+                currentTitle = linked.title
+                isHabit = linked.isHabit
+                tvTitle.text = linked.title
+            }
+        }
+        isMirrorAppSessionMode = true
+        isPomodoroActiveMode = true
+        hideDeferOptions()
+        actionButtonsRow.visibility = View.GONE
+        pomodoroActiveContainer.visibility = View.VISIBLE
+        tvBubbleIcon.text = "🍅"
+        startMirrorTicker()
+    }
+
+    private fun startMirrorTicker() {
+        mirrorTicker?.cancel()
+        mirrorTicker = object : CountDownTimer(Long.MAX_VALUE / 2, 1000L) {
+            override fun onTick(millisUntilFinished: Long) {
+                updateMirrorFromSharedState()
+            }
+            override fun onFinish() {}
+        }.start()
+        updateMirrorFromSharedState()
+    }
+
+    private fun updateMirrorFromSharedState() {
+        val state = ReminderRepository.getActiveFocusState(this)
+        val running = state.optBoolean("isRunning", false)
+        val totalMs = state.optLong("totalMs", 0L)
+        val startMs = state.optLong("startMs", 0L)
+        val remainingPauseMs = state.optLong("remainingPauseMs", 0L)
+        val sessionAlive = (running && startMs > 0L) ||
+            (!running && totalMs > 0L && remainingPauseMs > 0L && remainingPauseMs < totalMs)
+        if (!sessionAlive || totalMs <= 0L) {
+            // التطبيق أنهى الجلسة أو أوقفها — ارجع لبطاقة العرض العادية
+            exitMirrorAppSessionMode()
+            return
+        }
+        pomodoroDurationMs = totalMs
+        val remaining = if (running) {
+            (totalMs - (System.currentTimeMillis() - startMs)).coerceAtLeast(0L)
+        } else {
+            remainingPauseMs
+        }
+        if (running && remaining <= 0L) {
+            // الجلسة خلصت؛ التطبيق (أو منبه النهاية) يكمل تسجيلها
+            exitMirrorAppSessionMode()
+            return
+        }
+        remainingPomodoroMs = remaining
+        isPomodoroRunning = running
+        val formatted = formatMillisToMmSs(remaining)
+        tvPomodoroTimer.text = formatted
+        tvBubbleText.text = formatted
+        progressPomodoro.max = (totalMs / 1000L).toInt().coerceAtLeast(1)
+        progressPomodoro.progress = (remaining / 1000L).toInt()
+        tvPomodoroStatus.text = if (running) {
+            if (isArabic) "🍅 جلسة تركيز جارية" else "🍅 Focus Active"
+        } else {
+            if (isArabic) "⏸ متوقف مؤقتاً" else "⏸ Paused"
+        }
+        btnPauseResumePomodoro.text = if (running) {
+            if (isArabic) "⏸ إيقاف مؤقت" else "⏸ Pause"
+        } else {
+            if (isArabic) "▶ استئناف" else "▶ Resume"
+        }
+    }
+
+    private fun exitMirrorAppSessionMode() {
+        mirrorTicker?.cancel()
+        isMirrorAppSessionMode = false
+        isPomodoroActiveMode = false
+        isPomodoroRunning = false
+        pomodoroActiveContainer.visibility = View.GONE
+        if (!isFloatingNoteMode) {
+            actionButtonsRow.visibility = View.VISIBLE
+        }
+        tvBubbleIcon.text = if (isHabit) "🌱" else "🎯"
+        tvBubbleText.text = if (isArabic) "وَقْت" else "WAQT"
+        bindCardData()
+    }
+
+    private fun mirrorPauseOrResume() {
+        val state = ReminderRepository.getActiveFocusState(this)
+        val running = state.optBoolean("isRunning", false)
+        val totalMs = state.optLong("totalMs", 0L)
+        val startMs = state.optLong("startMs", 0L)
+        val remainingPauseMs = state.optLong("remainingPauseMs", 0L)
+        if (totalMs <= 0L) return
+        val linkedTaskId = state.optString("taskId", "").takeIf { it.isNotBlank() }
+        if (running) {
+            val remaining = (totalMs - (System.currentTimeMillis() - startMs)).coerceAtLeast(1000L)
+            ReminderRepository.saveActiveFocusState(
+                this,
+                startEpochMs = 0L,
+                totalDurationMs = totalMs,
+                remainingOnPauseMs = remaining,
+                isRunning = false,
+                linkedTaskId = linkedTaskId,
+                isBreakMode = false
+            )
+            AlarmScheduler.cancelPomodoroEnd(this)
+        } else {
+            val remaining = remainingPauseMs.coerceAtLeast(1000L)
+            val newStart = System.currentTimeMillis() - (totalMs - remaining)
+            ReminderRepository.saveActiveFocusState(
+                this,
+                startEpochMs = newStart,
+                totalDurationMs = totalMs,
+                remainingOnPauseMs = remaining,
+                isRunning = true,
+                linkedTaskId = linkedTaskId,
+                isBreakMode = false
+            )
+            AlarmScheduler.schedulePomodoroEnd(
+                this,
+                System.currentTimeMillis() + remaining,
+                false,
+                UUID.randomUUID().toString()
+            )
+        }
+        triggerGentleHaptic()
+        sendBroadcast(Intent(ACTION_DATA_UPDATED).setPackage(packageName))
+        updateMirrorFromSharedState()
+    }
+
+    private fun mirrorStopSession() {
+        val state = ReminderRepository.getActiveFocusState(this)
+        val running = state.optBoolean("isRunning", false)
+        val totalMs = state.optLong("totalMs", 0L)
+        val startMs = state.optLong("startMs", 0L)
+        val remainingPauseMs = state.optLong("remainingPauseMs", 0L)
+        val sessionAlive = (running && startMs > 0L) ||
+            (!running && totalMs > 0L && remainingPauseMs > 0L && remainingPauseMs < totalMs)
+        if (sessionAlive && totalMs > 0L) {
+            val elapsed = if (running) {
+                (System.currentTimeMillis() - startMs).coerceIn(0L, totalMs)
+            } else {
+                (totalMs - remainingPauseMs).coerceAtLeast(0L)
+            }
+            val minutes = (elapsed / 60000L).toInt()
+            if (minutes >= 1) {
+                ReminderRepository.recordCompletedFocusSession(
+                    this,
+                    sessionId = UUID.randomUUID().toString(),
+                    taskId = state.optString("taskId", "").takeIf { it.isNotBlank() },
+                    actualMinutes = minutes
+                )
+                Toast.makeText(
+                    this,
+                    if (isArabic) "تم تسجيل $minutes دقيقة تركيز فعلية" else "Logged $minutes min actual focus",
+                    Toast.LENGTH_SHORT
+                ).show()
+            }
+        }
+        AlarmScheduler.cancelPomodoroEnd(this)
+        ReminderRepository.clearActiveFocusState(this)
+        triggerGentleHaptic()
+        sendBroadcast(Intent(ACTION_DATA_UPDATED).setPackage(packageName))
+        exitMirrorAppSessionMode()
+    }
+
     private fun formatMillisToMmSs(millis: Long): String {
         val totalSeconds = (millis / 1000L).coerceAtLeast(0L)
         val minutes = totalSeconds / 60L
@@ -969,6 +1408,9 @@ class FloatingCardService : Service() {
         // الحالة محفوظة في التخزين، والتطبيق يكملها من نفس نقطة البداية.
         if (isPomodoroActiveMode) {
             countDownTimer?.cancel()
+            mirrorTicker?.cancel()
+            // في وضع العرض (mirror) الجلسة أصلًا ملك التطبيق، فقط نرجع لبطاقة العرض
+            isMirrorAppSessionMode = false
             isPomodoroRunning = false
             isPomodoroActiveMode = false
             actionButtonsRow.visibility = View.VISIBLE
@@ -1003,6 +1445,12 @@ class FloatingCardService : Service() {
     }
 
     private fun dismissOverlaySafely() {
+        if (isMirrorAppSessionMode) {
+            // الجلسة ملك التطبيق: زرار الإغلاق يخفي النافذة فقط والجلسة تكمل
+            mirrorTicker?.cancel()
+            stopSelf()
+            return
+        }
         countDownTimer?.cancel()
         if (isPomodoroActiveMode && isPomodoroRunning) {
             val spentMins = ((pomodoroDurationMs - remainingPomodoroMs) / 60000L).toInt()
@@ -1061,6 +1509,7 @@ class FloatingCardService : Service() {
 
     override fun onDestroy() {
         countDownTimer?.cancel()
+        mirrorTicker?.cancel()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             blurListener?.let {
                 try {
