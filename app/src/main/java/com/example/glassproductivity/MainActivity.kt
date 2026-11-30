@@ -108,6 +108,7 @@ class MainActivity : AppCompatActivity() {
         const val OPEN_MODE_FOCUS = "focus"
         const val OPEN_MODE_TASK = "task"
         const val OPEN_MODE_HABIT = "habit"
+        const val OPEN_MODE_NOTE = "note"
     }
 
     private fun touchTrace(event: MotionEvent, source: String, result: String = "") {
@@ -268,6 +269,7 @@ class MainActivity : AppCompatActivity() {
     // عنصر مطلوب فتحه بعد بناء الشاشة (يأتي من النافذة العائمة)
     private var pendingTaskOpenId: String? = null
     private var pendingHabitOpenId: String? = null
+    private var pendingNoteOpenId: String? = null
     private var activeTabTransitionView: LiquidTabTransitionView? = null
 
     // WAQT Warm Liquid Glass palette: warm stone, cream, sand and muted bronze.
@@ -641,7 +643,20 @@ class MainActivity : AppCompatActivity() {
                 currentHabitCarouselIndex = 0
                 goToTab(1, animate)
             }
+            OPEN_MODE_NOTE -> {
+                pendingNoteOpenId = itemId?.takeIf { it.isNotBlank() }
+                goToTab(3, animate)
+                openPendingNoteIfAny()
+            }
         }
+    }
+
+    private fun openPendingNoteIfAny() {
+        val wantedId = pendingNoteOpenId ?: return
+        pendingNoteOpenId = null
+        val note = ReminderRepository.getAllNotes(this).firstOrNull { it.id == wantedId } ?: return
+        // التبويب اتبنى للتو؛ افتح صفحة التدوينة على طول بعده
+        window.decorView.post { showNoteDetailsPage(note) }
     }
 
     private fun goToTab(targetTab: Int, animate: Boolean) {
@@ -802,6 +817,7 @@ class MainActivity : AppCompatActivity() {
         val wasRunning = state.optBoolean("isRunning", false)
         val totalMs = state.optLong("totalMs", selectedPomodoroMinutes * 60 * 1000L)
         val startMs = state.optLong("startMs", 0L)
+        val remainingPauseMs = state.optLong("remainingPauseMs", 0L)
         val savedTaskId = state.optString("taskId", "").takeIf { it.isNotBlank() }
         val wasBreak = state.optBoolean("isBreak", false)
 
@@ -832,6 +848,22 @@ class MainActivity : AppCompatActivity() {
                 if (!isPomodoroRunning) {
                     startWallClockCountDown(remaining)
                 }
+            }
+        } else if (isPomodoroRunning) {
+            // الجلسة اتوقفت أو اتعملها إيقاف مؤقت من بره التطبيق
+            // (النافذة العائمة أو إتمام المهمة المرتبطة بها)
+            inAppCountDownTimer?.cancel()
+            AlarmScheduler.cancelPomodoroEnd(this)
+            isPomodoroRunning = false
+            val externallyPaused = !wasRunning && totalMs > 0L && remainingPauseMs > 0L && remainingPauseMs < totalMs
+            if (externallyPaused) {
+                pomodoroTotalMillis = totalMs
+                pomodoroRemainingMillis = remainingPauseMs
+                selectedFocusTaskId = savedTaskId
+                isBreakSession = wasBreak
+            } else {
+                pomodoroRemainingMillis = pomodoroTotalMillis
+                Toast.makeText(this, if (isArabic) "✅ توقفت جلسة التركيز" else "✅ Focus session stopped", Toast.LENGTH_SHORT).show()
             }
         }
     }
@@ -2820,6 +2852,7 @@ class MainActivity : AppCompatActivity() {
                             isCompletedToday = percentage >= 100,
                             lastCompletedEpochDay = if (percentage >= 100) today else hit.lastCompletedEpochDay
                         ))
+                        if (percentage >= 100) ReminderRepository.stopActiveFocusSessionForCompletedItem(this, hit.id)
                         note = "📊 حدّثت تقدم «${hit.title}» إلى $percentage٪."
                     }
                 }
@@ -2833,6 +2866,7 @@ class MainActivity : AppCompatActivity() {
                         note = if (matches.size > 1) "⚠️ لقيت أكتر من مهمة مطابقة؛ اكتب اسم المهمة بدقة." else "ℹ️ ملقتش المهمة المطلوبة."
                     } else {
                         ReminderRepository.addOrUpdateItem(this, hit.copy(isCompletedToday = true, completionPercentage = 100, lastCompletedEpochDay = today))
+                        ReminderRepository.stopActiveFocusSessionForCompletedItem(this, hit.id)
                         note = "✅ خلّصت: ${hit.title}"
                     }
                 }
@@ -3021,6 +3055,7 @@ class MainActivity : AppCompatActivity() {
                             isCompletedToday = percentage >= 100,
                             lastCompletedEpochDay = if (percentage >= 100) today else habit.lastCompletedEpochDay
                         ))
+                        if (percentage >= 100) ReminderRepository.stopActiveFocusSessionForCompletedItem(this, habit.id)
                         note = "🌱 حدّثت تقدم عادة «${habit.title}»: $progress ${habit.targetUnit} ($percentage٪)."
                     }
                 }
@@ -3034,6 +3069,7 @@ class MainActivity : AppCompatActivity() {
                         note = if (matches.size > 1) "⚠️ لقيت أكتر من عادة مطابقة؛ اكتب اسم العادة بدقة." else "ℹ️ ملقتش العادة المطلوبة."
                     } else {
                         ReminderRepository.addOrUpdateItem(this, habit.copy(isCompletedToday = true, lastCompletedEpochDay = today, currentProgressToday = habit.targetValue, completionPercentage = 100))
+                        ReminderRepository.stopActiveFocusSessionForCompletedItem(this, habit.id)
                         note = "🌱 سجلت إنجاز العادة: ${habit.title}"
                     }
                 }
@@ -7050,6 +7086,24 @@ class MainActivity : AppCompatActivity() {
         }
         controlsRow.addView(btnTickTock)
         content.addView(controlsRow)
+        // زرار النافذة العائمة: يفتح جلسة التركيز الحالية في نافذة فوق التطبيقات
+        val btnFloatWindow = TextView(this).apply {
+            text = if (isPomodoroRunning) (if (isArabic) "🪟 كمّل الجلسة في النافذة العائمة" else "🪟 Continue in floating window")
+                else (if (isArabic) "🪟 نافذة التركيز العائمة" else "🪟 Floating focus window")
+            textSize = 13f
+            gravity = Gravity.CENTER
+            setTypeface(typeface, Typeface.BOLD)
+            setTextColor(textPrimaryColor())
+            background = focusGlassDrawable(20)
+            elevation = 0f
+            setPadding(dp(18), 0, dp(18), 0)
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(40)).apply { bottomMargin = dp(12) }
+            setOnClickListener {
+                triggerGentleHaptic()
+                launchFloatingFocusWindow(null)
+            }
+        }
+        content.addView(btnFloatWindow)
         val btnModeSwitch = TextView(this).apply {
             text = if (isBreakSession) (if (isArabic) "🎯 رجوع للتركيز" else "🎯 Back to focus") else (if (isArabic) "☕ ابدأ استراحة" else "☕ Start a break")
             textSize = 13f
@@ -8811,7 +8865,17 @@ class MainActivity : AppCompatActivity() {
             override fun onFinish() {
                 AlarmScheduler.cancelPomodoroEnd(this@MainActivity)
                 isPomodoroRunning = false
+                // لو الجلسة اتوقفت من بره (إتمام المهمة أو النافذة العائمة) الحالة
+                // اتحذفت بالفعل والدقائق الفعلية اتسجلت — متسجلهاش مرة تانية.
+                val stoppedExternally = !isBreakSession &&
+                    !ReminderRepository.getActiveFocusState(this@MainActivity).optBoolean("isRunning", false)
                 ReminderRepository.clearActiveFocusState(this@MainActivity)
+                if (stoppedExternally) {
+                    soundEngine.stopTick()
+                    pomodoroRemainingMillis = pomodoroTotalMillis
+                    renderCurrentTab()
+                    return
+                }
                 triggerGentleHaptic()
                 soundEngine.stopTick()
                 soundEngine.playChime()
@@ -8846,14 +8910,35 @@ class MainActivity : AppCompatActivity() {
             requestOverlayPermission()
             return
         }
-        val title = linkedTask?.title ?: (if (isArabic) "جلسة تركيز" else "Focus Session")
+        // لو فيه جلسة تركيز (مش استراحة) شغالة أو متوقفة مؤقتًا، النافذة العائمة
+        // تعرض نفس الجلسة وتتحكم فيها بدل ما تبدأ جلسة تانية موازية.
+        val savedState = ReminderRepository.getActiveFocusState(this)
+        val savedRunning = savedState.optBoolean("isRunning", false)
+        val savedStartMs = savedState.optLong("startMs", 0L)
+        val savedTotalMs = savedState.optLong("totalMs", 0L)
+        val savedRemainingPauseMs = savedState.optLong("remainingPauseMs", 0L)
+        val savedIsBreak = savedState.optBoolean("isBreak", false)
+        val savedTaskId = savedState.optString("taskId", "").takeIf { it.isNotBlank() }
+        val hasLiveFocusSession = !savedIsBreak && (
+            isPomodoroRunning ||
+                (savedRunning && savedStartMs > 0L) ||
+                (!savedRunning && savedTotalMs > 0L && savedRemainingPauseMs > 0L && savedRemainingPauseMs < savedTotalMs)
+            )
+        val sessionTask = linkedTask
+            ?: savedTaskId?.let { ReminderRepository.getItemById(this, it) }
+            ?: selectedFocusTaskId?.let { ReminderRepository.getItemById(this, it) }
+        val title = sessionTask?.title ?: (if (isArabic) "جلسة تركيز" else "Focus Session")
         val serviceIntent = Intent(this, FloatingCardService::class.java).apply {
-            putExtra(FloatingCardService.EXTRA_ITEM_ID, linkedTask?.id ?: "pomodoro_session")
+            putExtra(FloatingCardService.EXTRA_ITEM_ID, sessionTask?.id ?: "pomodoro_session")
             putExtra(FloatingCardService.EXTRA_TITLE, title)
-            putExtra(FloatingCardService.EXTRA_IS_HABIT, false)
+            putExtra(FloatingCardService.EXTRA_IS_HABIT, sessionTask?.isHabit ?: false)
             putExtra(FloatingCardService.EXTRA_CUSTOM_MINUTES, selectedPomodoroMinutes)
             putExtra(FloatingCardService.EXTRA_IS_ARABIC, isArabic)
-            putExtra(FloatingCardService.EXTRA_AUTO_START_FOCUS, true)
+            if (hasLiveFocusSession) {
+                putExtra(FloatingCardService.EXTRA_MIRROR_APP_SESSION, true)
+            } else {
+                putExtra(FloatingCardService.EXTRA_AUTO_START_FOCUS, true)
+            }
             putExtra(FloatingCardService.EXTRA_SESSION_ID, activeFocusSessionId)
         }
         ContextCompat.startForegroundService(this, serviceIntent)
