@@ -81,7 +81,8 @@ else
   note "FAIL: journal entry lost"
 fi
 
-adb shell am start -a android.intent.action.SEND -t text/plain --es android.intent.extra.TEXT "قرأت ٢٠ صفحة من كتاب العادات الذرية" -n "$PKG/.IncomingNoteActivity" > "$OUT/5-start-cancel.txt" 2>&1 || true
+NOTE1="قرأت 20 صفحة من كتاب العادات الذرية"
+adb shell "am start -a android.intent.action.SEND -t text/plain --es android.intent.extra.TEXT \"$NOTE1\" -n $PKG/.IncomingNoteActivity" > "$OUT/5-start-cancel.txt" 2>&1 || true
 sleep 6
 adb exec-out screencap -p > "$OUT/6-receive-screen.png" 2>/dev/null || true
 note "receive screen shot bytes: $(stat -c %s "$OUT/6-receive-screen.png" 2>/dev/null || echo 0)"
@@ -94,7 +95,8 @@ else
   note "PASS: cancel wrote nothing"
 fi
 
-adb shell am start -a android.intent.action.SEND -t text/plain --es android.intent.extra.TEXT "ملاحظة اختبار الإضافة" -n "$PKG/.IncomingNoteActivity" > "$OUT/8-start-add.txt" 2>&1 || true
+NOTE2="ملاحظة اختبار الإضافة"
+adb shell "am start -a android.intent.action.SEND -t text/plain --es android.intent.extra.TEXT \"$NOTE2\" -n $PKG/.IncomingNoteActivity" > "$OUT/8-start-add.txt" 2>&1 || true
 sleep 6
 adb exec-out screencap -p > "$OUT/9-receive-screen-add.png" 2>/dev/null || true
 tap_text "أضفها للتدوينة" add
