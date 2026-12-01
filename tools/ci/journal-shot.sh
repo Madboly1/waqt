@@ -22,7 +22,7 @@ xml = open(path, encoding="utf-8").read()
 point = None
 for node in re.findall(r'<node[^>]*>', xml):
     text = re.search(r'text="([^"]*)"', node)
-    if not text or text.group(1) != want:
+    if not text or want not in text.group(1):
         continue
     box = re.search(r'bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', node)
     if not box:
