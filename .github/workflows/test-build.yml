@@ -5,6 +5,8 @@ name: WAQT test build
 # no update to anyone using Waqt.
 
 on:
+  push:
+    branches: [waqt-bo2ga-notes]
   workflow_dispatch:
 
 permissions:
