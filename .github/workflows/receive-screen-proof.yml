@@ -80,6 +80,7 @@ jobs:
           profile: pixel_5
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          # The script is a repo file so every line keeps its shell variables.
           script: bash tools/ci/receive-screen-proof.sh
 
       - name: Put the proof on the branch
