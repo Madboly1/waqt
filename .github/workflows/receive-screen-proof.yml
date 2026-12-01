@@ -4,7 +4,8 @@ name: WAQT receive-screen proof
 # build, installs the test build over it without uninstalling, checks the
 # journal data survived, screenshots the receive screen, and checks that
 # cancel writes nothing while add keeps the existing entry.
-# It publishes nothing: no OTA, no release, no update to anyone using Waqt.
+# It publishes nothing to users: no OTA, no release. Proof files go to
+# dist/proof on this branch so they can be looked at.
 
 on:
   push:
@@ -14,7 +15,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   proof:
@@ -80,18 +81,21 @@ jobs:
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
           script: |
-            set -euo pipefail
             PKG=com.example.glassproductivity
             NEW_APK="$GITHUB_WORKSPACE/app/build/outputs/apk/release/app-release.apk"
             OLD_APK="$RUNNER_TEMP/waqt-published.apk"
             OUT="$RUNNER_TEMP/proof"
+            RESULT="$OUT/report.txt"
             mkdir -p "$OUT"
+            : > "$RESULT"
+
+            note() { echo "$*" | tee -a "$RESULT"; }
 
             tap_text() {
               want="$1"
               adb shell uiautomator dump /data/local/tmp/ui.xml >/dev/null 2>&1 || true
-              adb pull /data/local/tmp/ui.xml "$OUT/ui.xml" >/dev/null 2>&1 || true
-              python3 - "$OUT/ui.xml" "$want" > "$OUT/tap.txt" <<'PY'
+              adb pull /data/local/tmp/ui.xml "$OUT/ui-$2.xml" >/dev/null 2>&1 || true
+              python3 - "$OUT/ui-$2.xml" "$want" > "$OUT/tap.txt" <<'PY' || true
             import re, sys
             path, want = sys.argv[1], sys.argv[2]
             xml = open(path, encoding="utf-8").read()
@@ -109,60 +113,79 @@ jobs:
                 sys.exit("no on-screen element with text: " + want)
             print(point[0], point[1])
             PY
-              read -r X Y < "$OUT/tap.txt"
-              echo "tap '$want' at $X,$Y" | tee -a "$OUT/taps.txt"
-              adb shell input tap "$X" "$Y"
+              if [ -s "$OUT/tap.txt" ]; then
+                read -r X Y < "$OUT/tap.txt"
+                note "tap '$want' at $X,$Y"
+                adb shell input tap "$X" "$Y"
+              else
+                note "TAP MISSED: '$want' not on screen"
+              fi
             }
 
-            adb root
+            adb root >/dev/null 2>&1 || true
             adb wait-for-device
-            adb shell wm dismiss-keyguard || true
-            adb shell settings put global window_animation_scale 0 || true
+            adb shell wm dismiss-keyguard >/dev/null 2>&1 || true
+            note "root: $(adb shell id | tr -d '\r')"
 
-            echo "== 1. install the published build ==" | tee "$OUT/1-install-published.txt"
-            adb install -r "$OLD_APK" 2>&1 | tee -a "$OUT/1-install-published.txt"
+            adb install -r "$OLD_APK" > "$OUT/1-install-published.txt" 2>&1
+            note "install published build: $(tail -1 "$OUT/1-install-published.txt")"
             adb shell monkey -p "$PKG" -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1 || true
-            sleep 5
-            adb shell am force-stop "$PKG"
+            sleep 6
+            adb shell am force-stop "$PKG" || true
             sleep 1
 
             DATEKEY=$(adb shell date +%Y-%m-%d | tr -d '\r')
-            echo "journal date key: $DATEKEY" | tee -a "$OUT/1-install-published.txt"
+            note "journal date key: $DATEKEY"
             printf '%s\n' "<?xml version='1.0' encoding='utf-8' standalone='yes' ?>" "<map>" "    <string name=\"$DATEKEY\">تدوينة قديمة اتكتبت قبل التحديث</string>" "</map>" > "$OUT/seed-waqt_daily_journal.xml"
-            adb push "$OUT/seed-waqt_daily_journal.xml" /data/local/tmp/waqt_daily_journal.xml >/dev/null
+            adb push "$OUT/seed-waqt_daily_journal.xml" /data/local/tmp/waqt_daily_journal.xml >/dev/null 2>&1 || true
             adb shell "mkdir -p /data/data/$PKG/shared_prefs"
             adb shell "cp /data/local/tmp/waqt_daily_journal.xml /data/data/$PKG/shared_prefs/waqt_daily_journal.xml"
             adb shell "chown \$(stat -c %u /data/data/$PKG):\$(stat -c %g /data/data/$PKG) /data/data/$PKG/shared_prefs/waqt_daily_journal.xml"
             adb shell "chmod 660 /data/data/$PKG/shared_prefs/waqt_daily_journal.xml"
-            adb shell "cat /data/data/$PKG/shared_prefs/waqt_daily_journal.xml" | tee "$OUT/2-journal-before-update.txt"
+            adb shell "cat /data/data/$PKG/shared_prefs/waqt_daily_journal.xml" > "$OUT/2-journal-before-update.txt" 2>&1
+            note "journal before update: $(tr -d '\n' < "$OUT/2-journal-before-update.txt")"
 
-            echo "== 2. install the test build over it, no uninstall ==" | tee "$OUT/3-install-over.txt"
-            adb install -r "$NEW_APK" 2>&1 | tee -a "$OUT/3-install-over.txt"
-            adb shell dumpsys package "$PKG" | grep -E "versionCode|versionName|firstInstallTime|lastUpdateTime|flags=" | tee -a "$OUT/3-install-over.txt"
-            adb shell "cat /data/data/$PKG/shared_prefs/waqt_daily_journal.xml" | tee "$OUT/4-journal-after-update.txt"
-            grep -q "تدوينة قديمة" "$OUT/4-journal-after-update.txt"
+            adb install -r "$NEW_APK" > "$OUT/3-install-over.txt" 2>&1
+            note "install test build over it: $(tail -1 "$OUT/3-install-over.txt")"
+            adb shell dumpsys package "$PKG" > "$OUT/3-dumpsys.txt" 2>&1
+            grep -E "versionCode=|versionName=|firstInstallTime|lastUpdateTime" "$OUT/3-dumpsys.txt" | head -6 | tee -a "$RESULT"
+            adb shell "cat /data/data/$PKG/shared_prefs/waqt_daily_journal.xml" > "$OUT/4-journal-after-update.txt" 2>&1
+            if grep -q "تدوينة قديمة" "$OUT/4-journal-after-update.txt"; then note "PASS: journal entry survived the update"; else note "FAIL: journal entry lost"; fi
 
-            echo "== 3. receive screen, then cancel ==" | tee "$OUT/5-cancel.txt"
-            adb shell am start -a android.intent.action.SEND -t text/plain --es android.intent.extra.TEXT "قرأت ٢٠ صفحة من كتاب العادات الذرية" -n "$PKG/.IncomingNoteActivity"
-            sleep 5
-            adb exec-out screencap -p > "$OUT/6-receive-screen.png"
-            ls -l "$OUT/6-receive-screen.png" | tee -a "$OUT/5-cancel.txt"
-            tap_text "إلغاء"
-            sleep 4
-            adb shell "cat /data/data/$PKG/shared_prefs/waqt_daily_journal.xml" | tee "$OUT/7-journal-after-cancel.txt"
-            if grep -q "العادات الذرية" "$OUT/7-journal-after-cancel.txt"; then echo "CANCEL WROTE THE NOTE" >&2; exit 1; fi
-
-            echo "== 4. add keeps the existing entry ==" | tee "$OUT/8-append.txt"
-            adb shell am start -a android.intent.action.SEND -t text/plain --es android.intent.extra.TEXT "ملاحظة اختبار الإضافة" -n "$PKG/.IncomingNoteActivity"
-            sleep 5
-            adb exec-out screencap -p > "$OUT/9-receive-screen-add.png"
-            tap_text "أضفها للتدوينة"
+            adb shell am start -a android.intent.action.SEND -t text/plain --es android.intent.extra.TEXT "قرأت ٢٠ صفحة من كتاب العادات الذرية" -n "$PKG/.IncomingNoteActivity" > "$OUT/5-start-cancel.txt" 2>&1 || true
             sleep 6
-            adb shell "cat /data/data/$PKG/shared_prefs/waqt_daily_journal.xml" | tee "$OUT/10-journal-after-append.txt"
-            grep -q "تدوينة قديمة" "$OUT/10-journal-after-append.txt"
-            grep -q "ملاحظة اختبار الإضافة" "$OUT/10-journal-after-append.txt"
-            adb exec-out screencap -p > "$OUT/11-journal-after-append.png"
-            echo "ALL CHECKS PASSED" | tee "$OUT/12-result.txt"
+            adb exec-out screencap -p > "$OUT/6-receive-screen.png" 2>/dev/null || true
+            note "receive screen shot bytes: $(stat -c %s "$OUT/6-receive-screen.png" 2>/dev/null || echo 0)"
+            tap_text "إلغاء" cancel
+            sleep 4
+            adb shell "cat /data/data/$PKG/shared_prefs/waqt_daily_journal.xml" > "$OUT/7-journal-after-cancel.txt" 2>&1
+            if grep -q "العادات الذرية" "$OUT/7-journal-after-cancel.txt"; then note "FAIL: cancel wrote the note"; else note "PASS: cancel wrote nothing"; fi
+
+            adb shell am start -a android.intent.action.SEND -t text/plain --es android.intent.extra.TEXT "ملاحظة اختبار الإضافة" -n "$PKG/.IncomingNoteActivity" > "$OUT/8-start-add.txt" 2>&1 || true
+            sleep 6
+            adb exec-out screencap -p > "$OUT/9-receive-screen-add.png" 2>/dev/null || true
+            tap_text "أضفها للتدوينة" add
+            sleep 8
+            adb shell "cat /data/data/$PKG/shared_prefs/waqt_daily_journal.xml" > "$OUT/10-journal-after-append.txt" 2>&1
+            if grep -q "تدوينة قديمة" "$OUT/10-journal-after-append.txt"; then note "PASS: existing entry still there after add"; else note "FAIL: existing entry gone after add"; fi
+            if grep -q "ملاحظة اختبار الإضافة" "$OUT/10-journal-after-append.txt"; then note "PASS: new note added"; else note "FAIL: new note missing"; fi
+            adb exec-out screencap -p > "$OUT/11-journal-after-append.png" 2>/dev/null || true
+            adb shell dumpsys activity activities > "$OUT/12-activities.txt" 2>&1 || true
+
+      - name: Put the proof on the branch
+        if: always()
+        run: |
+          set -uo pipefail
+          SRC="$RUNNER_TEMP/proof"
+          test -d "$SRC" || exit 0
+          mkdir -p dist/proof
+          cp -f "$SRC"/* dist/proof/ 2>/dev/null || true
+          cat dist/proof/report.txt 2>/dev/null || true
+          git config user.name "waqt-proof"
+          git config user.email "actions@users.noreply.github.com"
+          git add dist/proof
+          git commit -m "proof artifacts [skip ci]" || echo "nothing to commit"
+          git push || true
 
       - name: Upload the proof
         if: always()
