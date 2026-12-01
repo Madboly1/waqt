@@ -1,0 +1,66 @@
+name: WAQT journal screenshot
+
+# Screenshots Waqt's journal screen from the test APK already on this branch.
+# Builds nothing, publishes nothing to users; the picture goes to dist/proof.
+
+on:
+  push:
+    branches: [waqt-bo2ga-notes]
+    paths:
+      - .github/workflows/journal-shot.yml
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  shot:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Capture the journal screen
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 30
+          target: default
+          arch: x86_64
+          profile: pixel_5
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          # The tour has several pages; the script steps through all of them
+          # and matches button labels by substring (some carry an emoji).
+          script: bash tools/ci/journal-shot.sh
+
+      - name: Put the picture on the branch
+        if: always()
+        run: |
+          set -uo pipefail
+          SRC="$RUNNER_TEMP/proof"
+          test -d "$SRC" || exit 0
+          mkdir -p dist/proof
+          cp -f "$SRC"/journal-*.png "$SRC"/journal-report.txt "$SRC"/jui-*.xml dist/proof/ 2>/dev/null || true
+          cat dist/proof/journal-report.txt 2>/dev/null || true
+          git config user.name "waqt-proof"
+          git config user.email "actions@users.noreply.github.com"
+          git add dist/proof
+          git commit -m "journal screenshot [skip ci]" || echo "nothing to commit"
+          for i in 1 2 3; do
+            git pull --rebase --autostash origin "$GITHUB_REF_NAME" || true
+            if git push; then break; fi
+            sleep 3
+          done
+
+      - name: Upload the picture
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: waqt-journal-shot
+          path: ${{ runner.temp }}/proof
