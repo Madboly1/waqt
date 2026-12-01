@@ -78,7 +78,18 @@ class IncomingNoteActivity : Activity() {
             .create()
         dialog.setOnDismissListener { finish() }
         dialog.show()
-        dialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE)?.setGravity(Gravity.CENTER)
+        dialog.window?.setBackgroundDrawable(
+            android.graphics.drawable.GradientDrawable().apply {
+                setColor(Color.parseColor("#1C242A"))
+                cornerRadius = dp(24).toFloat()
+            }
+        )
+        dialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE)?.apply {
+            setTextColor(Color.parseColor("#E0A060"))
+            setGravity(Gravity.CENTER)
+        }
+        dialog.getButton(android.app.AlertDialog.BUTTON_NEGATIVE)
+            ?.setTextColor(Color.parseColor("#A4A8B3"))
     }
 
     private fun appendToToday(note: String, isArabic: Boolean) {
