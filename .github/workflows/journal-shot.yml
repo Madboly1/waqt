@@ -35,6 +35,7 @@ jobs:
           profile: pixel_5
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          # The tour has several pages; the script steps through all of them.
           script: bash tools/ci/journal-shot.sh
 
       - name: Put the picture on the branch
