@@ -53,12 +53,15 @@ adb shell monkey -p "$PKG" -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1
 sleep 10
 
 # The first-run tour covers the app; step through it.
-for i in 1 2 3 4 5 6 7 8; do
+for i in 1 2 3 4 5 6 7 8 9 10; do
   if tap_text "تخطي" "skip$i"; then sleep 3; break; fi
+  if tap_text "يلا نبدأ" "start$i"; then sleep 4; break; fi
   if tap_text "التالي" "next$i"; then sleep 3; continue; fi
   break
 done
-sleep 3
+sleep 5
+tap_text "تخطي" "skip-final" || true
+sleep 2
 adb exec-out screencap -p > "$OUT/journal-home.png" 2>/dev/null || true
 
 tap_text "مدونتي" journal || true
