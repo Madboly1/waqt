@@ -5,13 +5,13 @@ journal before update: <?xml version='1.0' encoding='utf-8' standalone='yes' ?><
 install test build over it: Success
     versionCode=300 minSdk=26 targetSdk=34
     versionName=5.6.81-test
-    firstInstallTime=2026-12-01 14:00:09
-    lastUpdateTime=2026-12-01 14:00:20
+    firstInstallTime=2026-12-01 14:05:16
+    lastUpdateTime=2026-12-01 14:05:27
 PASS: journal entry survived the update
-receive screen shot bytes: 596862
-TAP MISSED: 'إلغاء' not on screen
+receive screen shot bytes: 342622
+tap 'إلغاء' at 665,1336
 PASS: cancel wrote nothing
-TAP MISSED: 'أضفها للتدوينة' not on screen
+tap 'أضفها للتدوينة' at 886,1336
 PASS: existing entry still there after add
-FAIL: new note missing
+PASS: new note added
 done
