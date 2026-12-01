@@ -1,0 +1,172 @@
+name: WAQT receive-screen proof
+
+# Runs the Bo2ga handoff on a real Android runtime: installs the published
+# build, installs the test build over it without uninstalling, checks the
+# journal data survived, screenshots the receive screen, and checks that
+# cancel writes nothing while add keeps the existing entry.
+# It publishes nothing: no OTA, no release, no update to anyone using Waqt.
+
+on:
+  push:
+    branches: [waqt-bo2ga-notes]
+    paths:
+      - .github/workflows/receive-screen-proof.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  proof:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.7"
+
+      - name: Raise the version for the test build
+        run: |
+          sed -i 's/versionCode = 105/versionCode = 300/' app/build.gradle.kts
+          sed -i 's/versionName = "5.6.79"/versionName = "5.6.81-test"/' app/build.gradle.kts
+          grep -q 'versionCode = 300' app/build.gradle.kts
+          grep -q '5.6.81-test' app/build.gradle.kts
+
+      - name: Decode the signing key
+        env:
+          KEYSTORE_BASE64: ${{ secrets.WAQT_KEYSTORE_BASE64 }}
+        run: |
+          set -euo pipefail
+          test -n "$KEYSTORE_BASE64"
+          echo "$KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/waqt-release.jks"
+          test -s "$RUNNER_TEMP/waqt-release.jks"
+
+      - name: Build the signed release APK
+        env:
+          WAQT_KEYSTORE_PATH: ${{ runner.temp }}/waqt-release.jks
+          WAQT_KEYSTORE_PASSWORD: ${{ secrets.WAQT_KEYSTORE_PASSWORD }}
+          WAQT_KEY_ALIAS: ${{ secrets.WAQT_KEY_ALIAS }}
+          WAQT_KEY_PASSWORD: ${{ secrets.WAQT_KEY_PASSWORD }}
+        run: gradle :app:assembleRelease --no-daemon --stacktrace
+
+      - name: Fetch the published build
+        run: |
+          set -euo pipefail
+          curl -fsSL -o "$RUNNER_TEMP/waqt-published.apk" https://github.com/Madboly1/waqt/releases/download/v5.6.80/app-release.apk
+          ls -l "$RUNNER_TEMP/waqt-published.apk"
+
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Prove install-over, cancel and append on an emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 30
+          target: default
+          arch: x86_64
+          profile: pixel_5
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          script: |
+            set -euo pipefail
+            PKG=com.example.glassproductivity
+            NEW_APK="$GITHUB_WORKSPACE/app/build/outputs/apk/release/app-release.apk"
+            OLD_APK="$RUNNER_TEMP/waqt-published.apk"
+            OUT="$RUNNER_TEMP/proof"
+            mkdir -p "$OUT"
+
+            tap_text() {
+              want="$1"
+              adb shell uiautomator dump /data/local/tmp/ui.xml >/dev/null 2>&1 || true
+              adb pull /data/local/tmp/ui.xml "$OUT/ui.xml" >/dev/null 2>&1 || true
+              python3 - "$OUT/ui.xml" "$want" > "$OUT/tap.txt" <<'PY'
+            import re, sys
+            path, want = sys.argv[1], sys.argv[2]
+            xml = open(path, encoding="utf-8").read()
+            point = None
+            for node in re.findall(r'<node[^>]*>', xml):
+                text = re.search(r'text="([^"]*)"', node)
+                if not text or text.group(1) != want:
+                    continue
+                box = re.search(r'bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', node)
+                if not box:
+                    continue
+                x1, y1, x2, y2 = map(int, box.groups())
+                point = ((x1 + x2) // 2, (y1 + y2) // 2)
+            if point is None:
+                sys.exit("no on-screen element with text: " + want)
+            print(point[0], point[1])
+            PY
+              read -r X Y < "$OUT/tap.txt"
+              echo "tap '$want' at $X,$Y" | tee -a "$OUT/taps.txt"
+              adb shell input tap "$X" "$Y"
+            }
+
+            adb root
+            adb wait-for-device
+            adb shell wm dismiss-keyguard || true
+            adb shell settings put global window_animation_scale 0 || true
+
+            echo "== 1. install the published build ==" | tee "$OUT/1-install-published.txt"
+            adb install -r "$OLD_APK" 2>&1 | tee -a "$OUT/1-install-published.txt"
+            adb shell monkey -p "$PKG" -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1 || true
+            sleep 5
+            adb shell am force-stop "$PKG"
+            sleep 1
+
+            DATEKEY=$(adb shell date +%Y-%m-%d | tr -d '\r')
+            echo "journal date key: $DATEKEY" | tee -a "$OUT/1-install-published.txt"
+            printf '%s\n' "<?xml version='1.0' encoding='utf-8' standalone='yes' ?>" "<map>" "    <string name=\"$DATEKEY\">تدوينة قديمة اتكتبت قبل التحديث</string>" "</map>" > "$OUT/seed-waqt_daily_journal.xml"
+            adb push "$OUT/seed-waqt_daily_journal.xml" /data/local/tmp/waqt_daily_journal.xml >/dev/null
+            adb shell "mkdir -p /data/data/$PKG/shared_prefs"
+            adb shell "cp /data/local/tmp/waqt_daily_journal.xml /data/data/$PKG/shared_prefs/waqt_daily_journal.xml"
+            adb shell "chown \$(stat -c %u /data/data/$PKG):\$(stat -c %g /data/data/$PKG) /data/data/$PKG/shared_prefs/waqt_daily_journal.xml"
+            adb shell "chmod 660 /data/data/$PKG/shared_prefs/waqt_daily_journal.xml"
+            adb shell "cat /data/data/$PKG/shared_prefs/waqt_daily_journal.xml" | tee "$OUT/2-journal-before-update.txt"
+
+            echo "== 2. install the test build over it, no uninstall ==" | tee "$OUT/3-install-over.txt"
+            adb install -r "$NEW_APK" 2>&1 | tee -a "$OUT/3-install-over.txt"
+            adb shell dumpsys package "$PKG" | grep -E "versionCode|versionName|firstInstallTime|lastUpdateTime|flags=" | tee -a "$OUT/3-install-over.txt"
+            adb shell "cat /data/data/$PKG/shared_prefs/waqt_daily_journal.xml" | tee "$OUT/4-journal-after-update.txt"
+            grep -q "تدوينة قديمة" "$OUT/4-journal-after-update.txt"
+
+            echo "== 3. receive screen, then cancel ==" | tee "$OUT/5-cancel.txt"
+            adb shell am start -a android.intent.action.SEND -t text/plain --es android.intent.extra.TEXT "قرأت ٢٠ صفحة من كتاب العادات الذرية" -n "$PKG/.IncomingNoteActivity"
+            sleep 5
+            adb exec-out screencap -p > "$OUT/6-receive-screen.png"
+            ls -l "$OUT/6-receive-screen.png" | tee -a "$OUT/5-cancel.txt"
+            tap_text "إلغاء"
+            sleep 4
+            adb shell "cat /data/data/$PKG/shared_prefs/waqt_daily_journal.xml" | tee "$OUT/7-journal-after-cancel.txt"
+            if grep -q "العادات الذرية" "$OUT/7-journal-after-cancel.txt"; then echo "CANCEL WROTE THE NOTE" >&2; exit 1; fi
+
+            echo "== 4. add keeps the existing entry ==" | tee "$OUT/8-append.txt"
+            adb shell am start -a android.intent.action.SEND -t text/plain --es android.intent.extra.TEXT "ملاحظة اختبار الإضافة" -n "$PKG/.IncomingNoteActivity"
+            sleep 5
+            adb exec-out screencap -p > "$OUT/9-receive-screen-add.png"
+            tap_text "أضفها للتدوينة"
+            sleep 6
+            adb shell "cat /data/data/$PKG/shared_prefs/waqt_daily_journal.xml" | tee "$OUT/10-journal-after-append.txt"
+            grep -q "تدوينة قديمة" "$OUT/10-journal-after-append.txt"
+            grep -q "ملاحظة اختبار الإضافة" "$OUT/10-journal-after-append.txt"
+            adb exec-out screencap -p > "$OUT/11-journal-after-append.png"
+            echo "ALL CHECKS PASSED" | tee "$OUT/12-result.txt"
+
+      - name: Upload the proof
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: waqt-receive-screen-proof
+          path: ${{ runner.temp }}/proof
