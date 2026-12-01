@@ -1,0 +1,17 @@
+adb identity: uid=0(root) gid=0(root) groups=0(root),1004(input),1007(log),1011(adb),1015(sdcard_rw),1028(sdcard_r),3001(net_bt_admin),3002(net_bt),3003(inet),3006(net_bw_stats),3009(readproc),3011(uhid) context=u:r:su:s0
+install published build: Success
+journal date key: 2026-12-01
+journal before update: <?xml version='1.0' encoding='utf-8' standalone='yes' ?><map>    <string name="2026-12-01">تدوينة قديمة اتكتبت قبل التحديث</string></map>
+install test build over it: Success
+    versionCode=300 minSdk=26 targetSdk=34
+    versionName=5.6.81-test
+    firstInstallTime=2026-12-01 14:00:09
+    lastUpdateTime=2026-12-01 14:00:20
+PASS: journal entry survived the update
+receive screen shot bytes: 596862
+TAP MISSED: 'إلغاء' not on screen
+PASS: cancel wrote nothing
+TAP MISSED: 'أضفها للتدوينة' not on screen
+PASS: existing entry still there after add
+FAIL: new note missing
+done

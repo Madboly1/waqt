@@ -1,0 +1,254 @@
+Activity Resolver Table:
+  Full MIME Types:
+      text/plain:
+        7c77cd2 com.example.glassproductivity/.IncomingNoteActivity filter 46451a3
+          Action: "android.intent.action.SEND"
+          Category: "android.intent.category.DEFAULT"
+          StaticType: "text/plain"
+
+  Base MIME Types:
+      text:
+        7c77cd2 com.example.glassproductivity/.IncomingNoteActivity filter 46451a3
+          Action: "android.intent.action.SEND"
+          Category: "android.intent.category.DEFAULT"
+          StaticType: "text/plain"
+
+  Non-Data Actions:
+      android.intent.action.MAIN:
+        88a134 com.example.glassproductivity/.MainActivity filter d82ab5d
+          Action: "android.intent.action.MAIN"
+          Category: "android.intent.category.LAUNCHER"
+
+  MIME Typed Actions:
+      android.intent.action.SEND:
+        7c77cd2 com.example.glassproductivity/.IncomingNoteActivity filter 46451a3
+          Action: "android.intent.action.SEND"
+          Category: "android.intent.category.DEFAULT"
+          StaticType: "text/plain"
+
+Receiver Resolver Table:
+  Non-Data Actions:
+      androidx.profileinstaller.action.SAVE_PROFILE:
+        a7c941e com.example.glassproductivity/androidx.profileinstaller.ProfileInstallReceiver filter 84e915
+          Action: "androidx.profileinstaller.action.SAVE_PROFILE"
+      com.example.glassproductivity.ACTION_COMPLETE_FROM_NOTIF:
+        6a89ca0 com.example.glassproductivity/.AlarmReceiver filter 943a059
+          Action: "com.example.glassproductivity.ACTION_TRIGGER_REMINDER"
+          Action: "com.example.glassproductivity.ACTION_PRE_NOTIFY"
+          Action: "com.example.glassproductivity.ACTION_COMPLETE_FROM_NOTIF"
+          Action: "com.example.glassproductivity.ACTION_SNOOZE_10M_FROM_NOTIF"
+          Action: "com.example.glassproductivity.ACTION_SNOOZE_1H_FROM_NOTIF"
+          Action: "android.intent.action.BOOT_COMPLETED"
+          Action: "android.intent.action.TIME_SET"
+          Action: "android.intent.action.TIMEZONE_CHANGED"
+      androidx.profileinstaller.action.INSTALL_PROFILE:
+        a7c941e com.example.glassproductivity/androidx.profileinstaller.ProfileInstallReceiver filter 96064ff
+          Action: "androidx.profileinstaller.action.INSTALL_PROFILE"
+      android.intent.action.TIMEZONE_CHANGED:
+        6a89ca0 com.example.glassproductivity/.AlarmReceiver filter 943a059
+          Action: "com.example.glassproductivity.ACTION_TRIGGER_REMINDER"
+          Action: "com.example.glassproductivity.ACTION_PRE_NOTIFY"
+          Action: "com.example.glassproductivity.ACTION_COMPLETE_FROM_NOTIF"
+          Action: "com.example.glassproductivity.ACTION_SNOOZE_10M_FROM_NOTIF"
+          Action: "com.example.glassproductivity.ACTION_SNOOZE_1H_FROM_NOTIF"
+          Action: "android.intent.action.BOOT_COMPLETED"
+          Action: "android.intent.action.TIME_SET"
+          Action: "android.intent.action.TIMEZONE_CHANGED"
+      android.intent.action.TIME_SET:
+        6a89ca0 com.example.glassproductivity/.AlarmReceiver filter 943a059
+          Action: "com.example.glassproductivity.ACTION_TRIGGER_REMINDER"
+          Action: "com.example.glassproductivity.ACTION_PRE_NOTIFY"
+          Action: "com.example.glassproductivity.ACTION_COMPLETE_FROM_NOTIF"
+          Action: "com.example.glassproductivity.ACTION_SNOOZE_10M_FROM_NOTIF"
+          Action: "com.example.glassproductivity.ACTION_SNOOZE_1H_FROM_NOTIF"
+          Action: "android.intent.action.BOOT_COMPLETED"
+          Action: "android.intent.action.TIME_SET"
+          Action: "android.intent.action.TIMEZONE_CHANGED"
+      androidx.profileinstaller.action.SKIP_FILE:
+        a7c941e com.example.glassproductivity/androidx.profileinstaller.ProfileInstallReceiver filter 90ae2cc
+          Action: "androidx.profileinstaller.action.SKIP_FILE"
+      androidx.profileinstaller.action.BENCHMARK_OPERATION:
+        a7c941e com.example.glassproductivity/androidx.profileinstaller.ProfileInstallReceiver filter 2d9d42a
+          Action: "androidx.profileinstaller.action.BENCHMARK_OPERATION"
+      android.intent.action.BOOT_COMPLETED:
+        6a89ca0 com.example.glassproductivity/.AlarmReceiver filter 943a059
+          Action: "com.example.glassproductivity.ACTION_TRIGGER_REMINDER"
+          Action: "com.example.glassproductivity.ACTION_PRE_NOTIFY"
+          Action: "com.example.glassproductivity.ACTION_COMPLETE_FROM_NOTIF"
+          Action: "com.example.glassproductivity.ACTION_SNOOZE_10M_FROM_NOTIF"
+          Action: "com.example.glassproductivity.ACTION_SNOOZE_1H_FROM_NOTIF"
+          Action: "android.intent.action.BOOT_COMPLETED"
+          Action: "android.intent.action.TIME_SET"
+          Action: "android.intent.action.TIMEZONE_CHANGED"
+      com.example.glassproductivity.ACTION_TRIGGER_REMINDER:
+        6a89ca0 com.example.glassproductivity/.AlarmReceiver filter 943a059
+          Action: "com.example.glassproductivity.ACTION_TRIGGER_REMINDER"
+          Action: "com.example.glassproductivity.ACTION_PRE_NOTIFY"
+          Action: "com.example.glassproductivity.ACTION_COMPLETE_FROM_NOTIF"
+          Action: "com.example.glassproductivity.ACTION_SNOOZE_10M_FROM_NOTIF"
+          Action: "com.example.glassproductivity.ACTION_SNOOZE_1H_FROM_NOTIF"
+          Action: "android.intent.action.BOOT_COMPLETED"
+          Action: "android.intent.action.TIME_SET"
+          Action: "android.intent.action.TIMEZONE_CHANGED"
+      com.example.glassproductivity.ACTION_SNOOZE_1H_FROM_NOTIF:
+        6a89ca0 com.example.glassproductivity/.AlarmReceiver filter 943a059
+          Action: "com.example.glassproductivity.ACTION_TRIGGER_REMINDER"
+          Action: "com.example.glassproductivity.ACTION_PRE_NOTIFY"
+          Action: "com.example.glassproductivity.ACTION_COMPLETE_FROM_NOTIF"
+          Action: "com.example.glassproductivity.ACTION_SNOOZE_10M_FROM_NOTIF"
+          Action: "com.example.glassproductivity.ACTION_SNOOZE_1H_FROM_NOTIF"
+          Action: "android.intent.action.BOOT_COMPLETED"
+          Action: "android.intent.action.TIME_SET"
+          Action: "android.intent.action.TIMEZONE_CHANGED"
+      com.example.glassproductivity.ACTION_PRE_NOTIFY:
+        6a89ca0 com.example.glassproductivity/.AlarmReceiver filter 943a059
+          Action: "com.example.glassproductivity.ACTION_TRIGGER_REMINDER"
+          Action: "com.example.glassproductivity.ACTION_PRE_NOTIFY"
+          Action: "com.example.glassproductivity.ACTION_COMPLETE_FROM_NOTIF"
+          Action: "com.example.glassproductivity.ACTION_SNOOZE_10M_FROM_NOTIF"
+          Action: "com.example.glassproductivity.ACTION_SNOOZE_1H_FROM_NOTIF"
+          Action: "android.intent.action.BOOT_COMPLETED"
+          Action: "android.intent.action.TIME_SET"
+          Action: "android.intent.action.TIMEZONE_CHANGED"
+      com.example.glassproductivity.ACTION_SNOOZE_10M_FROM_NOTIF:
+        6a89ca0 com.example.glassproductivity/.AlarmReceiver filter 943a059
+          Action: "com.example.glassproductivity.ACTION_TRIGGER_REMINDER"
+          Action: "com.example.glassproductivity.ACTION_PRE_NOTIFY"
+          Action: "com.example.glassproductivity.ACTION_COMPLETE_FROM_NOTIF"
+          Action: "com.example.glassproductivity.ACTION_SNOOZE_10M_FROM_NOTIF"
+          Action: "com.example.glassproductivity.ACTION_SNOOZE_1H_FROM_NOTIF"
+          Action: "android.intent.action.BOOT_COMPLETED"
+          Action: "android.intent.action.TIME_SET"
+          Action: "android.intent.action.TIMEZONE_CHANGED"
+
+Permissions:
+  Permission [com.example.glassproductivity.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION] (8403f36):
+    sourcePackage=com.example.glassproductivity
+    uid=10130 gids=null type=0 prot=signature
+    perm=Permission{da5e2 com.example.glassproductivity.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION}
+
+Registered ContentProviders:
+  com.example.glassproductivity/androidx.startup.InitializationProvider:
+    Provider{d26ad73 com.example.glassproductivity/androidx.startup.InitializationProvider}
+  com.example.glassproductivity/androidx.core.content.FileProvider:
+    Provider{c431430 com.example.glassproductivity/androidx.core.content.FileProvider}
+
+ContentProvider Authorities:
+  [com.example.glassproductivity.fileprovider]:
+    Provider{c431430 com.example.glassproductivity/androidx.core.content.FileProvider}
+      applicationInfo=ApplicationInfo{5d668a9 com.example.glassproductivity}
+  [com.example.glassproductivity.androidx-startup]:
+    Provider{d26ad73 com.example.glassproductivity/androidx.startup.InitializationProvider}
+      applicationInfo=ApplicationInfo{be43e2e com.example.glassproductivity}
+
+Key Set Manager:
+  [com.example.glassproductivity]
+      Signing KeySets: 8
+
+Packages:
+  Package [com.example.glassproductivity] (b4adcf):
+    userId=10130
+    pkg=Package{6fd435c com.example.glassproductivity}
+    codePath=/data/app/~~itVDC5bszqF-fMdgIo_Viw==/com.example.glassproductivity-5K6Ljs9ulOYDOTy5-_WGig==
+    resourcePath=/data/app/~~itVDC5bszqF-fMdgIo_Viw==/com.example.glassproductivity-5K6Ljs9ulOYDOTy5-_WGig==
+    legacyNativeLibraryDir=/data/app/~~itVDC5bszqF-fMdgIo_Viw==/com.example.glassproductivity-5K6Ljs9ulOYDOTy5-_WGig==/lib
+    primaryCpuAbi=null
+    secondaryCpuAbi=null
+    versionCode=300 minSdk=26 targetSdk=34
+    versionName=5.6.81-test
+    splits=[base]
+    apkSigningVersion=2
+    applicationInfo=ApplicationInfo{6fd435c com.example.glassproductivity}
+    flags=[ HAS_CODE ALLOW_CLEAR_USER_DATA ALLOW_BACKUP ]
+    privateFlags=[ PRIVATE_FLAG_ACTIVITIES_RESIZE_MODE_RESIZEABLE_VIA_SDK_VERSION ALLOW_AUDIO_PLAYBACK_CAPTURE PRIVATE_FLAG_ALLOW_NATIVE_HEAP_POINTER_TAGGING ]
+    forceQueryable=false
+    queriesPackages=[]
+    dataDir=/data/user/0/com.example.glassproductivity
+    supportsScreens=[small, medium, large, xlarge, resizeable, anyDensity]
+    timeStamp=2026-12-01 14:00:20
+    firstInstallTime=2026-12-01 14:00:09
+    lastUpdateTime=2026-12-01 14:00:20
+    signatures=PackageSignatures{983e665 version:2, signatures:[289eebe3], past signatures:[]}
+    installPermissionsFixed=true
+    pkgFlags=[ HAS_CODE ALLOW_CLEAR_USER_DATA ALLOW_BACKUP ]
+    declared permissions:
+      com.example.glassproductivity.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION: prot=signature, INSTALLED
+    requested permissions:
+      android.permission.INTERNET
+      android.permission.RECORD_AUDIO
+      android.permission.SYSTEM_ALERT_WINDOW
+      android.permission.FOREGROUND_SERVICE
+      android.permission.FOREGROUND_SERVICE_SPECIAL_USE
+      android.permission.SCHEDULE_EXACT_ALARM
+      android.permission.USE_EXACT_ALARM
+      android.permission.POST_NOTIFICATIONS
+      android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS
+      android.permission.VIBRATE
+      android.permission.WAKE_LOCK
+      android.permission.RECEIVE_BOOT_COMPLETED
+      com.example.glassproductivity.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION
+    install permissions:
+      android.permission.FOREGROUND_SERVICE: granted=true
+      android.permission.RECEIVE_BOOT_COMPLETED: granted=true
+      android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS: granted=true
+      android.permission.INTERNET: granted=true
+      com.example.glassproductivity.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION: granted=true
+      android.permission.VIBRATE: granted=true
+      android.permission.WAKE_LOCK: granted=true
+    User 0: ceDataInode=123455 installed=true hidden=false suspended=false distractionFlags=0 stopped=true notLaunched=false enabled=0 instant=false virtual=false
+    overlay paths:
+      /product/overlay/EmulationPixel5/EmulationPixel5Overlay.apk
+      gids=[3003]
+      runtime permissions:
+        android.permission.RECORD_AUDIO: granted=false, flags=[ USER_SENSITIVE_WHEN_GRANTED|USER_SENSITIVE_WHEN_DENIED]
+
+Queries:
+  system apps queryable: false
+  queries via package name:
+  queries via intent:
+    com.android.documentsui:
+      com.example.glassproductivity
+  queryable via interaction:
+    User 0:
+
+Package Changes:
+  Sequence number=23
+  User 0:
+    seq=0, package=com.android.permissioncontroller
+    seq=1, package=com.android.systemui
+    seq=3, package=com.android.sdksetup
+    seq=4, package=com.android.cellbroadcastreceiver.module
+    seq=5, package=com.android.provision
+    seq=10, package=com.android.messaging
+    seq=12, package=com.android.settings
+    seq=13, package=com.android.calendar
+    seq=14, package=com.android.camera2
+    seq=16, package=com.android.gallery3d
+    seq=17, package=com.android.inputmethod.latin
+    seq=18, package=com.android.nfc
+    seq=20, package=com.android.traceur
+    seq=21, package=com.android.stk
+    seq=22, package=com.example.glassproductivity
+
+
+Dexopt state:
+  [com.example.glassproductivity]
+    path: /data/app/~~itVDC5bszqF-fMdgIo_Viw==/com.example.glassproductivity-5K6Ljs9ulOYDOTy5-_WGig==/base.apk
+      x86_64: [status=speed-profile] [reason=install]
+
+
+Compiler stats:
+  [com.example.glassproductivity]
+     base.apk - 542
+
+APEX session state:
+
+Active APEX packages:
+
+
+Inactive APEX packages:
+
+
+Factory APEX packages:
+
+
