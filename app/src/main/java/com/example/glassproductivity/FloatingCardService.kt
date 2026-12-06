@@ -532,7 +532,8 @@ class FloatingCardService : Service() {
         }
 
         btnClose.setOnClickListener {
-            dismissOverlaySafely()
+            // Closing the card is a dismissal, never a completion.
+            dismissOverlaySafely(completeTask = false)
         }
 
         btnStartPomodoro.setOnClickListener {
@@ -818,7 +819,13 @@ class FloatingCardService : Service() {
         stopSelf()
     }
 
-    private fun dismissOverlaySafely() {
+    /**
+     * Closes the floating card and stops the service.
+     *
+     * [completeTask] is false for the ✕ button: closing the card must not mark
+     * the task or habit as done. Only an explicit completion action may do that.
+     */
+    private fun dismissOverlaySafely(completeTask: Boolean = false) {
         countDownTimer?.cancel()
         if (isPomodoroActiveMode && isPomodoroRunning) {
             val spentMins = ((pomodoroDurationMs - remainingPomodoroMs) / 60000L).toInt()
@@ -831,7 +838,7 @@ class FloatingCardService : Service() {
                 )
             }
             ReminderRepository.clearActiveFocusState(this)
-        } else if (currentItemId.isNotBlank() && currentItemId != "pomodoro_session" && !isFloatingNoteMode) {
+        } else if (FloatingCardDismissPolicy.shouldMarkCompleted(completeTask, currentItemId, isFloatingNoteMode)) {
             ReminderRepository.markCompleted(this, currentItemId)
         }
         sendBroadcast(Intent(ACTION_DATA_UPDATED).setPackage(packageName))
