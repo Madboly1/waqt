@@ -4,10 +4,13 @@ on:
   push:
     branches:
       - fix/waqt-review-hardening
+      - fix/review-1127
     paths:
       - app/src/test/**
       - app/src/main/java/com/example/glassproductivity/WaqtCloudBackup.kt
       - app/src/main/java/com/example/glassproductivity/AlarmScheduler.kt
+      - app/src/main/java/com/example/glassproductivity/FloatingCardService.kt
+      - app/src/main/java/com/example/glassproductivity/FloatingCardDismissPolicy.kt
       - app/src/main/java/com/example/glassproductivity/BackupIntegrity.kt
       - app/src/main/java/com/example/glassproductivity/ChatHistoryStore.kt
       - app/build.gradle.kts
@@ -34,6 +37,8 @@ jobs:
           gradle-version: "8.7"
       - name: Run backup restore unit tests (JVM, no emulator, no signing)
         run: gradle :app:testDebugUnitTest --tests 'com.example.glassproductivity.WaqtCloudBackupTest' --tests 'com.example.glassproductivity.AlarmSchedulerFutureDueDateTest' --tests 'com.example.glassproductivity.ReviewHardeningTest' --tests 'com.example.glassproductivity.BackupSafetyTest' --tests 'com.example.glassproductivity.BackupIntegrationTest' --tests 'com.example.glassproductivity.BackupWiringTest' --no-daemon --stacktrace
+      - name: Compile debug APK
+        run: gradle :app:assembleDebug --no-daemon --stacktrace
       - name: Show per-test results
         if: always()
         run: |
