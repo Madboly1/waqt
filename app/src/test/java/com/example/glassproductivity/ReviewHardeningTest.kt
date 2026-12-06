@@ -1,6 +1,7 @@
 package com.example.glassproductivity
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -50,5 +51,22 @@ class ReviewHardeningTest {
         val items = ReminderRepository.getAllItems(context)
         assertEquals(listOf("a"), items.map { it.id })
         assertEquals(raw, prefs.getString("waqt_items_json_unreadable_backup", null))
+    }
+
+    @Test
+    fun `closing the floating card does not mark the task done`() {
+        assertFalse(FloatingCardDismissPolicy.shouldMarkCompleted(completeTask = false, itemId = "task-1", isFloatingNoteMode = false))
+    }
+
+    @Test
+    fun `explicit completion still marks the task done`() {
+        assertTrue(FloatingCardDismissPolicy.shouldMarkCompleted(completeTask = true, itemId = "task-1", isFloatingNoteMode = false))
+    }
+
+    @Test
+    fun `floating notes and focus placeholders are never completed by dismissal`() {
+        assertFalse(FloatingCardDismissPolicy.shouldMarkCompleted(completeTask = true, itemId = "task-1", isFloatingNoteMode = true))
+        assertFalse(FloatingCardDismissPolicy.shouldMarkCompleted(completeTask = true, itemId = "pomodoro_session", isFloatingNoteMode = false))
+        assertFalse(FloatingCardDismissPolicy.shouldMarkCompleted(completeTask = true, itemId = "", isFloatingNoteMode = false))
     }
 }
