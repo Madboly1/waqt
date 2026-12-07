@@ -74,6 +74,7 @@ class FloatingCardService : Service() {
     private lateinit var bubbleMinimizedContainer: LinearLayout
     private lateinit var tvBadge: TextView
     private lateinit var tvBrandMark: TextView
+    private lateinit var btnDone: TextView
     private lateinit var btnMinimize: TextView
     private lateinit var btnClose: TextView
     private lateinit var tvTitle: TextView
@@ -208,6 +209,7 @@ class FloatingCardService : Service() {
         bubbleMinimizedContainer = rootView.findViewById(R.id.bubbleMinimizedContainer)
         tvBadge = rootView.findViewById(R.id.tvBadge)
         tvBrandMark = rootView.findViewById(R.id.tvBrandMark)
+        btnDone = rootView.findViewById(R.id.btnDone)
         btnMinimize = rootView.findViewById(R.id.btnMinimize)
         btnClose = rootView.findViewById(R.id.btnClose)
         tvTitle = rootView.findViewById(R.id.tvTitle)
@@ -478,6 +480,7 @@ class FloatingCardService : Service() {
             habitStreakContainer.visibility = View.GONE
             actionButtonsRow.visibility = View.GONE
             pomodoroActiveContainer.visibility = View.GONE
+            btnDone.visibility = View.GONE
             floatingNoteContainer?.visibility = View.VISIBLE
             tvBubbleIcon.text = "📝"
             tvBubbleText.text = if (isArabic) "ملاحظة" else "Note"
@@ -499,6 +502,8 @@ class FloatingCardService : Service() {
 
         // وضع التركيز أو التنبيه العادي
         floatingNoteContainer?.visibility = View.GONE
+        btnDone.visibility = View.VISIBLE
+        btnDone.text = if (isArabic) "✓ تم" else "✓ Done"
         tvTitle.text = currentTitle
 
         if (isHabit) {
@@ -529,6 +534,11 @@ class FloatingCardService : Service() {
     private fun setupClickListeners() {
         btnMinimize.setOnClickListener {
             minimizeToBubble()
+        }
+
+        btnDone.setOnClickListener {
+            // Explicit completion: mark the task or habit done, then close.
+            dismissOverlaySafely(completeTask = true)
         }
 
         btnClose.setOnClickListener {
