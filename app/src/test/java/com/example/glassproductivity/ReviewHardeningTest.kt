@@ -69,4 +69,13 @@ class ReviewHardeningTest {
         assertFalse(FloatingCardDismissPolicy.shouldMarkCompleted(completeTask = true, itemId = "pomodoro_session", isFloatingNoteMode = false))
         assertFalse(FloatingCardDismissPolicy.shouldMarkCompleted(completeTask = true, itemId = "", isFloatingNoteMode = false))
     }
+
+    @Test
+    fun `floating card has a separate done button next to close`() {
+        val card = android.view.LayoutInflater.from(context)
+            .inflate(R.layout.layout_floating_card, null, false)
+        assertTrue(card.findViewById<android.view.View>(R.id.btnDone) != null)
+        assertTrue(card.findViewById<android.view.View>(R.id.btnClose) != null)
+        assertFalse(card.findViewById<android.view.View>(R.id.btnDone) === card.findViewById<android.view.View>(R.id.btnClose))
+    }
 }
