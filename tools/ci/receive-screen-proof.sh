@@ -82,17 +82,18 @@ else
 fi
 
 NOTE1="قرأت 20 صفحة من كتاب العادات الذرية"
-# Finish the first-run tour, then sit on the journal, so the card is seen
+# Mark the first-run tour as done and open the journal, so the card is seen
 # landing in the day rather than over a welcome screen.
+adb shell "mkdir -p /data/data/$PKG/shared_prefs"
+printf '%s\n' "<?xml version='1.0' encoding='utf-8' standalone='yes' ?>" "<map>" "    <boolean name=\"onboarding_done\" value=\"true\" />" "    <boolean name=\"is_arabic\" value=\"true\" />" "</map>" > "$OUT/seed-waqt_prefs.xml"
+adb push "$OUT/seed-waqt_prefs.xml" /data/local/tmp/waqt_prefs.xml >/dev/null 2>&1 || true
+adb shell "cp /data/local/tmp/waqt_prefs.xml /data/data/$PKG/shared_prefs/waqt_prefs.xml"
+adb shell "chown \$(stat -c %u /data/data/$PKG):\$(stat -c %g /data/data/$PKG) /data/data/$PKG/shared_prefs/waqt_prefs.xml"
+adb shell "chmod 660 /data/data/$PKG/shared_prefs/waqt_prefs.xml"
+adb shell am force-stop "$PKG" || true
+sleep 1
 adb shell monkey -p "$PKG" -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1 || true
-sleep 12
-for i in 1 2 3 4 5 6 7 8; do
-  if tap_text "التالي" "next$i"; then sleep 3; continue; fi
-  if tap_text "يلا نبدأ" "start$i"; then sleep 4; break; fi
-  if tap_text "تخطي" "skip$i"; then sleep 4; break; fi
-  break
-done
-sleep 4
+sleep 10
 for i in 1 2 3; do
   if tap_text "مدونتي" "journal$i"; then sleep 4; break; fi
   sleep 3
