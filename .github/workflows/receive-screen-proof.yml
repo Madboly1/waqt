@@ -71,7 +71,7 @@ jobs:
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
 
-      # Runs against the restyled card as well; the picture lands in dist/proof.
+      # Opens the journal first, so the recapture shows the card over the day.
       - name: Prove install-over, cancel and append on an emulator
         uses: reactivecircus/android-emulator-runner@v2
         with:
