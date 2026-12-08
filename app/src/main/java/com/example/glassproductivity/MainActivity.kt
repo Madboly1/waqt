@@ -1513,12 +1513,12 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun showAIChatCopilotModal(chatId: String? = null) {
-        activeChatId = chatHistoryStore.ensureChat(chatId)
+        activeChatId = chatHistoryStore.ensureChat(chatId ?: savedActiveChatId())
+        rememberActiveChatId(activeChatId)
         geminiHistory.clear()
         chatHistoryStore.getMessages(activeChatId).forEach { msg ->
             if (msg.role == "user" || msg.role == "model") {
-                val historyContent = if (msg.content.startsWith("WAQT_IMAGE:")) "[صورة مرفقة] " + msg.content.substringAfter("\n", "") else msg.content
-                geminiHistory.add(msg.role to historyContent)
+                geminiHistory.add(msg.role to AssistantConversation.storedMessageText(msg.content))
             }
         }
         val dialog = Dialog(this)
@@ -1928,6 +1928,17 @@ class MainActivity : AppCompatActivity() {
     // ------------------------------------------------------------------
     private val geminiHistory = mutableListOf<Pair<String, String>>()
 
+    /** The conversation the user was last in, so a restart reopens it instead of a blank chat. */
+    private fun savedActiveChatId(): String? =
+        getSharedPreferences("waqt_prefs", Context.MODE_PRIVATE)
+            .getString("active_chat_id", "")?.takeIf { it.isNotBlank() }
+
+    private fun rememberActiveChatId(chatId: String) {
+        if (chatId.isBlank()) return
+        getSharedPreferences("waqt_prefs", Context.MODE_PRIVATE)
+            .edit().putString("active_chat_id", chatId).apply()
+    }
+
     private fun geminiKey(): String = getSharedPreferences("waqt_prefs", Context.MODE_PRIVATE)
         .getString("gemini_api_key", "") ?: ""
 
@@ -2130,6 +2141,7 @@ class MainActivity : AppCompatActivity() {
 تنسيق الرد:
 أخرج JSON صالحًا فقط دون Markdown fences أو أي نص خارجه، بالشكل:
 {"reply":"الرد الطبيعي للمستخدم","actions":[]}
+إذا كانت رسالة المستخدم صوتية، ضيف حقل transcript فيه نص كلامه زي ما سمعته بالظبط، من غير تعليق ولا وصف للنبرة، ورد في reply على أساسه: {"reply":"الرد","transcript":"نص كلام المستخدم","actions":[]}. لو الرسالة مكتوبة، مترسلش transcript خالص.
 اكتب داخل reply إجابة مفيدة ومنظمة. عند بناء خطة استخدم عناوين ومراحل ونقاط قصيرة داخل النص، ولا تختصر الخطة في ٤ سطور إذا كانت تحتاج تفصيلًا.
 الـ actions اختيارية؛ استخدمها عند وجود طلب واضح أو موافقة سياقية مفهومة من المحادثة، ولا تستخدمها أثناء النقاش أو التخطيط فقط:
 {"type":"add_task","title":"عنوان واضح وقابل للتنفيذ","priority":"high|medium|low","hour":0-23,"minute":0-59,"day_offset":0}
@@ -2279,7 +2291,11 @@ class MainActivity : AppCompatActivity() {
         scroll.post { scroll.fullScroll(View.FOCUS_DOWN) }
 
         val cleanUserText = userText?.trim().orEmpty()
-        val needsDaySnapshot = userText == null || shouldIncludeDaySnapshot(cleanUserText)
+        val isVoiceTurn = media?.label == "voice"
+        // A voice turn carries its words inside the audio, so the fixed instruction around it must
+        // not be read as the message text: it used to match the day-snapshot keywords and force a
+        // fresh snapshot into every voice turn, which read to the model as a brand-new conversation.
+        val needsDaySnapshot = userText == null || (!isVoiceTurn && shouldIncludeDaySnapshot(cleanUserText))
         val snapshot = if (needsDaySnapshot) buildDaySnapshot() else ""
         val persistedUserText = when {
             media?.label == "image" && !media.localPath.isNullOrBlank() -> "WAQT_IMAGE:${media.localPath}\n$cleanUserText"
@@ -2295,11 +2311,14 @@ class MainActivity : AppCompatActivity() {
             "${dayContext}ابدأ كـ WAQT Mentor: رحّب بالمستخدم باختصار، ووضّح أنك تساعده في التفكير والتعلم وتحقيق الأهداف، ثم اسأله سؤالًا واحدًا مفتوحًا: إيه أهم حاجة حابب نشتغل عليها دلوقتي؟ لا تنشئ مهامًا."
         else if (media?.label == "image" && cleanUserText.isBlank())
             "${dayContext}حلّل الصورة المرفقة واشرح أهم ما يظهر فيها."
+        else if (isVoiceTurn)
+            "${dayContext}[رسالة صوتية من المستخدم]\nالتسجيل المرفق هو رسالة المستخدم في نفس هذه المحادثة، فكمّل عليها ولا تبدأ حوارًا جديدًا. اسمعه، وضع نص كلامه في حقل transcript، ثم رد على اللي قاله فعليًا."
         else
             "${dayContext}[رسالة المستخدم]\n$cleanUserText"
         // Do not resend old day snapshots: they make every turn slower and inflate the request.
-        // Keep only the last three exchanges, then append the latest snapshot and message.
-        val requestHistory = geminiHistory.takeLast(if (media?.label == "voice") 2 else 6).toMutableList().apply { add("user" to prompt) }
+        // Typed, image and voice turns all get the same conversation window, so a voice message
+        // continues the running conversation instead of arriving with almost no context.
+        val requestHistory = AssistantConversation.historyWindow(geminiHistory).toMutableList().apply { add("user" to prompt) }
         val previousAssistantReply = lastAssistantReply
 
         android.util.Log.i("WAQT_VOICE", "Assistant request dispatch: mediaLabel=${media?.label ?: "none"}, bytes=${media?.bytes?.size ?: 0}")
@@ -2339,17 +2358,31 @@ class MainActivity : AppCompatActivity() {
                         "⚠️ Gemini returned an invalid response format, so I couldn't display it or execute any actions. Please try again."
                     }
                 }
-                geminiHistory.add("user" to (cleanUserText.ifBlank { if (media?.label == "image") "[صورة مرفقة]" else "ابدأ بتقييم يومي الحالي." }))
+                // A voice turn: keep the words the model heard as the user's turn, in the stored chat
+                // and in memory, so the next message continues the same conversation.
+                val heardTranscript = structuredResponse?.optString("transcript")?.trim().orEmpty()
+                if (isVoiceTurn && heardTranscript.isNotBlank()) {
+                    val audioPath = media?.localPath.orEmpty()
+                    val storedUserText = if (audioPath.isNotBlank()) "WAQT_AUDIO:$audioPath\n$heardTranscript" else heardTranscript
+                    chatHistoryStore.setLastUserMessageContent(activeChatId, storedUserText)
+                }
+                val userTurnForHistory = when {
+                    isVoiceTurn -> AssistantConversation.voiceTurnText(heardTranscript)
+                    cleanUserText.isNotBlank() -> cleanUserText
+                    media?.label == "image" -> "[صورة مرفقة]"
+                    else -> "ابدأ بتقييم يومي الحالي."
+                }
+                geminiHistory.add("user" to userTurnForHistory)
                 geminiHistory.add("model" to replyText)
-                while (geminiHistory.size > 6) geminiHistory.removeAt(0)
+                while (geminiHistory.size > AssistantConversation.HISTORY_WINDOW) geminiHistory.removeAt(0)
                 lastAssistantReply = replyText
                 chatHistoryStore.addMessage(activeChatId, "model", replyText)
                 box.addView(createAIMessageBubble(replyText))
-                // A submitted voice recording is itself the user's message. The transcription is inside
-                // Gemini's media input, so cleanUserText only contains the generic audio instruction.
+                // A submitted voice recording is itself the user's message. Its words travel inside the
+                // audio and come back as the transcript above, so the request carries no typed intent.
                 // Allow actions returned from that voice request while keeping the normal text-intent
                 // and explicit-approval gate for ordinary chat turns.
-                val isExplicitVoiceRequest = media?.label == "voice"
+                val isExplicitVoiceRequest = isVoiceTurn
                 val actionExecutionAllowed = isExplicitVoiceRequest ||
                     shouldAllowAssistantActions(cleanUserText, previousAssistantReply)
                 if (actions != null && actions.length() > 0) {
@@ -3752,7 +3785,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun createUserMessageBubble(text: String): View {
-        if (text.startsWith("WAQT_AUDIO:")) return createChatAudioBubble(text.removePrefix("WAQT_AUDIO:"))
+        if (text.startsWith("WAQT_AUDIO:")) return createChatAudioBubble(text.removePrefix("WAQT_AUDIO:").substringBefore("\n"))
         if (text.startsWith("WAQT_IMAGE:")) { val p = text.removePrefix("WAQT_IMAGE:").split("\n", limit = 2); return createUserImageMessageBubble(p[0], p.getOrElse(1) { "" }) }
         return LinearLayout(this).apply {
             gravity = Gravity.END
@@ -3851,7 +3884,7 @@ class MainActivity : AppCompatActivity() {
                             if ((edited.isNotBlank() || isImage) && chatHistoryStore.updateMessageAndDeleteFollowing(activeChatId, id, newContent)) {
                                 geminiHistory.clear()
                                 val latest = chatHistoryStore.getMessages(activeChatId)
-                                latest.forEach { m -> if (m.role == "user" || m.role == "model") geminiHistory.add(m.role to if (m.content.startsWith("WAQT_IMAGE:")) "[صورة مرفقة] " + m.content.substringAfter("\n", "") else m.content) }
+                                latest.forEach { m -> if (m.role == "user" || m.role == "model") geminiHistory.add(m.role to AssistantConversation.storedMessageText(m.content)) }
                                 box.removeAllViews()
                                 latest.forEach { m -> if (m.role == "user") box.addView(createStoredUserMessageBubble(m.id, m.content, box, scroll)) else if (m.role == "model") box.addView(createAIMessageBubble(m.content)) }
                             }
