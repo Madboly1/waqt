@@ -12,6 +12,7 @@ on:
     branches: [waqt-bo2ga-notes]
     paths:
       - .github/workflows/receive-screen-proof.yml
+      - tools/ci/receive-screen-proof.sh
   workflow_dispatch:
 
 permissions:
