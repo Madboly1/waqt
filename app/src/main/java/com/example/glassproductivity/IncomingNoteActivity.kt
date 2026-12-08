@@ -7,6 +7,8 @@ import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.text.method.ScrollingMovementMethod
 import android.view.Gravity
 import android.view.View
@@ -28,6 +30,10 @@ import java.util.Locale
  */
 class IncomingNoteActivity : Activity() {
 
+    private companion object {
+        const val EXTRA_BEHIND_SHOWN = "behind_shown"
+    }
+
     private val colorCardTop = Color.parseColor("#554437")
     private val colorCardBottom = Color.parseColor("#3B3028")
     private val colorAccent = Color.parseColor("#C99562")
@@ -48,6 +54,35 @@ class IncomingNoteActivity : Activity() {
         }
         val isArabic = getSharedPreferences("waqt_prefs", Context.MODE_PRIVATE)
             .getBoolean("is_arabic", true)
+
+        // The card belongs over the journal, not over whatever app was open, so
+        // Waqt is opened behind it first and the card comes back on top. The
+        // second pass arrives with the flag set and only draws the card.
+        if (!intent.getBooleanExtra(EXTRA_BEHIND_SHOWN, false)) {
+            val opened = try {
+                startActivity(
+                    Intent(this, MainActivity::class.java)
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                )
+                true
+            } catch (_: Exception) {
+                false
+            }
+            if (opened) {
+                Handler(Looper.getMainLooper()).postDelayed({
+                    startActivity(
+                        Intent(this, IncomingNoteActivity::class.java).apply {
+                            action = Intent.ACTION_SEND
+                            type = "text/plain"
+                            putExtra(Intent.EXTRA_TEXT, shared)
+                            putExtra(EXTRA_BEHIND_SHOWN, true)
+                        }
+                    )
+                    finish()
+                }, 900)
+                return
+            }
+        }
         showConfirm(shared, isArabic)
     }
 
