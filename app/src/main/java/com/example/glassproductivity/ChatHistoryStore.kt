@@ -68,6 +68,21 @@ class ChatHistoryStore(context: Context) : SQLiteOpenHelper(context, "waqt_chat_
         } finally { writableDatabase.endTransaction() }
     }
 
+    /** Replace the content of the newest user message, used to attach a voice transcript. */
+    @Synchronized fun setLastUserMessageContent(chatId: String, content: String): Boolean {
+        if (content.isBlank()) return false
+        val messageId = readableDatabase.rawQuery(
+            "SELECT id FROM messages WHERE chat_id=? AND role='user' ORDER BY created_at DESC, id DESC LIMIT 1",
+            arrayOf(chatId)
+        ).use { if (it.moveToFirst()) it.getLong(0) else null } ?: return false
+        return writableDatabase.update(
+            "messages",
+            ContentValues().apply { put("content", content) },
+            "id=? AND chat_id=?",
+            arrayOf(messageId.toString(), chatId)
+        ) > 0
+    }
+
     @Synchronized fun listChats(limit: Int = 100): List<Chat> {
         val out = mutableListOf<Chat>()
         readableDatabase.rawQuery("SELECT id,title,updated_at FROM chats ORDER BY updated_at DESC LIMIT ?", arrayOf(limit.toString())).use { c ->
