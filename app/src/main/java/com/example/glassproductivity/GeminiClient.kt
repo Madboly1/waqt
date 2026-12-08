@@ -17,6 +17,9 @@ object GeminiClient {
     const val GROQ_MODEL = "openai/gpt-oss-120b"
     const val OPENROUTER_MODEL = "openrouter/free"
 
+    /** How many history entries reach the model: the app's conversation window plus the new turn. */
+    private const val HISTORY_WINDOW = AssistantConversation.HISTORY_WINDOW + 4
+
     private data class Attempt(val provider: String, val result: Result<String>)
     private class HttpStatusException(val statusCode: Int, message: String) : Exception(message)
 
@@ -154,7 +157,7 @@ object GeminiClient {
             require(apiKey.isNotBlank()) { "Gemini API key is empty" }
             require(media.bytes.isNotEmpty()) { "Voice recording is empty" }
             val input = JSONArray()
-            history.takeLast(8).forEach { (role, message) ->
+            history.takeLast(HISTORY_WINDOW).forEach { (role, message) ->
                 if (message.isNotBlank()) {
                     val speaker = if (role == "model") "المساعد" else "المستخدم"
                     input.put(JSONObject().put("type", "text").put("text", "$speaker: $message"))
@@ -282,7 +285,7 @@ object GeminiClient {
         return try {
             require(apiKey.isNotBlank()) { "Gemini API key is empty" }
             val contents = JSONArray()
-            val recent = history.takeLast(8)
+            val recent = history.takeLast(HISTORY_WINDOW)
             recent.forEachIndexed { index, (role, message) ->
                 if (message.isNotBlank()) {
                     val parts = JSONArray().put(JSONObject().put("text", message))
@@ -358,7 +361,7 @@ object GeminiClient {
         return try {
             require(apiKey.isNotBlank()) { "$provider API key is empty" }
             val messages = JSONArray().put(JSONObject().put("role", "system").put("content", systemPrompt))
-            history.takeLast(8).forEach { (role, content) ->
+            history.takeLast(HISTORY_WINDOW).forEach { (role, content) ->
                 if (content.isNotBlank()) messages.put(JSONObject()
                     .put("role", if (role == "model") "assistant" else "user")
                     .put("content", content))
