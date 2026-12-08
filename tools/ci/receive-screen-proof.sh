@@ -27,7 +27,7 @@ xml = open(path, encoding="utf-8").read()
 point = None
 for node in re.findall(r'<node[^>]*>', xml):
     text = re.search(r'text="([^"]*)"', node)
-    if not text or text.group(1) != want:
+    if not text or want not in text.group(1):
         continue
     box = re.search(r'bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', node)
     if not box:
@@ -82,6 +82,22 @@ else
 fi
 
 NOTE1="قرأت 20 صفحة من كتاب العادات الذرية"
+# Put Waqt on the journal first, so the card is seen landing in the day and
+# not floating over whatever was open.
+adb shell monkey -p "$PKG" -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1 || true
+sleep 12
+for i in 1 2 3 4 5 6 7 8 9 10; do
+  if tap_text "تخطي" "skip$i"; then sleep 3; break; fi
+  if tap_text "يلا نبدأ" "start$i"; then sleep 4; break; fi
+  if tap_text "التالي" "next$i"; then sleep 3; continue; fi
+  break
+done
+sleep 4
+tap_text "مدونتي" journal || true
+sleep 4
+adb exec-out screencap -p > "$OUT/5b-journal.png" 2>/dev/null || true
+note "journal screen shot bytes: $(stat -c %s "$OUT/5b-journal.png" 2>/dev/null || echo 0)"
+
 adb shell "am start -a android.intent.action.SEND -t text/plain --es android.intent.extra.TEXT \"$NOTE1\" -n $PKG/.IncomingNoteActivity" > "$OUT/5-start-cancel.txt" 2>&1 || true
 sleep 6
 adb exec-out screencap -p > "$OUT/6-receive-screen.png" 2>/dev/null || true
