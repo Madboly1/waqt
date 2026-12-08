@@ -48,6 +48,20 @@
             </intent-filter>
         </activity>
 
+        <!-- A note handed over from another app, such as Bo2ga's "إرسال لوقت". -->
+        <activity
+            android:name=".IncomingNoteActivity"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:label="وَقْت"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar">
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
+        </activity>
+
         <service
             android:name=".FloatingCardService"
             android:enabled="true"

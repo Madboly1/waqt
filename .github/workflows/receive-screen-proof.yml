@@ -1,0 +1,112 @@
+name: WAQT receive-screen proof
+
+# Runs the Bo2ga handoff on a real Android runtime: installs the published
+# build, installs the test build over it without uninstalling, checks the
+# journal data survived, screenshots the receive screen, and checks that
+# cancel writes nothing while add keeps the existing entry.
+# It publishes nothing to users: no OTA, no release. Proof files go to
+# dist/proof on this branch so they can be looked at.
+
+on:
+  push:
+    branches: [waqt-bo2ga-notes]
+    paths:
+      - .github/workflows/receive-screen-proof.yml
+      - tools/ci/receive-screen-proof.sh
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  proof:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.7"
+
+      - name: Raise the version for the test build
+        run: |
+          sed -i 's/versionCode = 105/versionCode = 300/' app/build.gradle.kts
+          sed -i 's/versionName = "5.6.79"/versionName = "5.6.81-test"/' app/build.gradle.kts
+          grep -q 'versionCode = 300' app/build.gradle.kts
+          grep -q '5.6.81-test' app/build.gradle.kts
+
+      - name: Decode the signing key
+        env:
+          KEYSTORE_BASE64: ${{ secrets.WAQT_KEYSTORE_BASE64 }}
+        run: |
+          set -euo pipefail
+          test -n "$KEYSTORE_BASE64"
+          echo "$KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/waqt-release.jks"
+          test -s "$RUNNER_TEMP/waqt-release.jks"
+
+      - name: Build the signed release APK
+        env:
+          WAQT_KEYSTORE_PATH: ${{ runner.temp }}/waqt-release.jks
+          WAQT_KEYSTORE_PASSWORD: ${{ secrets.WAQT_KEYSTORE_PASSWORD }}
+          WAQT_KEY_ALIAS: ${{ secrets.WAQT_KEY_ALIAS }}
+          WAQT_KEY_PASSWORD: ${{ secrets.WAQT_KEY_PASSWORD }}
+        run: gradle :app:assembleRelease --no-daemon --stacktrace
+
+      - name: Fetch the published build
+        run: |
+          set -euo pipefail
+          curl -fsSL -o "$RUNNER_TEMP/waqt-published.apk" https://github.com/Madboly1/waqt/releases/download/v5.6.80/app-release.apk
+          ls -l "$RUNNER_TEMP/waqt-published.apk"
+
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      # Opens the journal first, so the recapture shows the card over the day.
+      - name: Prove install-over, cancel and append on an emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 30
+          target: default
+          arch: x86_64
+          profile: pixel_5
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          # The script is a repo file so every line keeps its shell variables.
+          script: bash tools/ci/receive-screen-proof.sh
+
+      - name: Put the proof on the branch
+        if: always()
+        run: |
+          set -uo pipefail
+          SRC="$RUNNER_TEMP/proof"
+          test -d "$SRC" || exit 0
+          mkdir -p dist/proof
+          cp -f "$SRC"/* dist/proof/ 2>/dev/null || true
+          cat dist/proof/report.txt 2>/dev/null || true
+          git config user.name "waqt-proof"
+          git config user.email "actions@users.noreply.github.com"
+          git add dist/proof
+          git commit -m "proof artifacts [skip ci]" || echo "nothing to commit"
+          for i in 1 2 3; do
+            git pull --rebase --autostash origin "$GITHUB_REF_NAME" || true
+            if git push; then break; fi
+            sleep 3
+          done
+
+      - name: Upload the proof
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: waqt-receive-screen-proof
+          path: ${{ runner.temp }}/proof
