@@ -82,19 +82,22 @@ else
 fi
 
 NOTE1="قرأت 20 صفحة من كتاب العادات الذرية"
-# Put Waqt on the journal first, so the card is seen landing in the day and
-# not floating over whatever was open.
+# Finish the first-run tour, then sit on the journal, so the card is seen
+# landing in the day rather than over a welcome screen.
 adb shell monkey -p "$PKG" -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1 || true
 sleep 12
-for i in 1 2 3 4 5 6 7 8 9 10; do
-  if tap_text "تخطي" "skip$i"; then sleep 3; break; fi
-  if tap_text "يلا نبدأ" "start$i"; then sleep 4; break; fi
+for i in 1 2 3 4 5 6 7 8; do
   if tap_text "التالي" "next$i"; then sleep 3; continue; fi
+  if tap_text "يلا نبدأ" "start$i"; then sleep 4; break; fi
+  if tap_text "تخطي" "skip$i"; then sleep 4; break; fi
   break
 done
 sleep 4
-tap_text "مدونتي" journal || true
-sleep 4
+for i in 1 2 3; do
+  if tap_text "مدونتي" "journal$i"; then sleep 4; break; fi
+  sleep 3
+done
+sleep 3
 adb exec-out screencap -p > "$OUT/5b-journal.png" 2>/dev/null || true
 note "journal screen shot bytes: $(stat -c %s "$OUT/5b-journal.png" 2>/dev/null || echo 0)"
 
