@@ -96,9 +96,13 @@ adb shell monkey -p "$PKG" -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1
 sleep 10
 for i in 1 2 3; do
   if tap_text "مدونتي" "journal$i"; then sleep 4; break; fi
-  sleep 3
+  sleep 2
 done
-sleep 3
+# The bottom tabs are drawn icons; tap the journal tab by position as well.
+adb shell input tap 178 2018 || true
+sleep 4
+adb exec-out screencap -p > "$OUT/5a-journal-tab.png" 2>/dev/null || true
+sleep 2
 adb exec-out screencap -p > "$OUT/5b-journal.png" 2>/dev/null || true
 note "journal screen shot bytes: $(stat -c %s "$OUT/5b-journal.png" 2>/dev/null || echo 0)"
 
