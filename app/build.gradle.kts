@@ -11,8 +11,8 @@ android {
         applicationId = "com.example.glassproductivity"
         minSdk = 26
         targetSdk = 34
-        versionCode = 106
-        versionName = "5.6.80"
+        versionCode = 110
+        versionName = "5.6.84"
     }
 
     signingConfigs {
