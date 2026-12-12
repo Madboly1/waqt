@@ -53,6 +53,22 @@
                 android:layout_height="1dp"
                 android:layout_weight="1" />
 
+            <!-- Done Button: marks the task or habit complete and closes the card -->
+            <TextView
+                android:id="@+id/btnDone"
+                android:layout_width="wrap_content"
+                android:layout_height="34dp"
+                android:layout_marginEnd="8dp"
+                android:background="@drawable/bg_glass_card"
+                android:clickable="true"
+                android:focusable="true"
+                android:gravity="center"
+                android:paddingHorizontal="10dp"
+                android:text="✓ تم"
+                android:textColor="#7FD79A"
+                android:textSize="13sp"
+                android:textStyle="bold" />
+
             <!-- Minimize Button (_) -->
             <TextView
                 android:id="@+id/btnMinimize"
@@ -106,7 +122,7 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="4dp"
-            android:text="Due now • Tap (✕) to complete"
+            android:text="Due now • Tap (✓) to finish"
             android:textColor="#D0C1AF"
             android:textSize="12sp" />
 
